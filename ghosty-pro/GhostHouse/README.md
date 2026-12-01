@@ -44,3 +44,6 @@ same sound; only the layout changes. The view is a look (`gb_view`, like LINES):
 - Code: the end of the page's script (`STUDIO VIEW`: `setProView`, `drawPro`, `proDown`…) draws on `<canvas id="proCv">` in `#proWrap`.
 - Right-click a track header: the whole sound browser for that track (the pick goes on every hit of the track; an empty track draws it). The ⋯ button opens the channel window (pan, lock, select its notes).
 - The VIEW slider and ▦ MINI / FULL zoom the studio view too (MINI: the whole pattern, smaller tracks).
+
+## CRAZY MODE (owner 2026-12-01)
+☢ CRAZY (next to GENERATE) is a switch, remembered (`gb_crazy`). Off = every generator exactly as before. On = after GENERATE / VAR / BREAKS / MORE BREAKS / SONG / MAKE ME A TRACK (Ghost House: its house engine) a seeded pass (`crazyApply`) uses everything in the banks GENERATE uses: FX / vocals / laughs at phrase ends, vocal chops, a loop under a phrase now and then, reverse suck-ins, crashes on big downbeats, and some hats / percs / ghost notes turned into sounds from any other drum. Kick and backbeat are never touched; keyed sounds follow the song key. It uses empty channels (adds up to 2).

@@ -1154,6 +1154,11 @@ body.proview .sheet{right:8px}
 #proCv{display:block;width:100%;height:100%;touch-action:none;user-select:none;-webkit-user-select:none}
 #proName{position:absolute;z-index:6;height:24px;box-sizing:border-box;font:700 12.5px -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;letter-spacing:.02em;text-transform:uppercase;background:#0e0f13;color:#fff;border:1px solid #7c5cff;border-radius:4px;padding:0 6px;outline:none;box-shadow:0 0 0 3px rgba(124,92,255,.28)}
 #viewBtn{flex:none;white-space:nowrap}
+.crzgen{display:flex;gap:6px;align-items:stretch}
+.crzgen>.engGo{flex:1;width:auto!important;min-width:0}
+.crzgen>.crzbtn{flex:none;white-space:nowrap;padding:0 10px;font-size:11px;letter-spacing:.06em}
+.apxrow>.crzbtn{flex:none;white-space:nowrap;padding:3px 8px;font-size:10px;letter-spacing:.08em}
+.crzbtn.on{color:#fff;border-color:rgba(255,60,120,.9);background:linear-gradient(180deg,rgba(255,40,110,.55),rgba(255,140,0,.25));box-shadow:0 0 14px rgba(255,50,120,.55)}
 #viewBtn.on{border-color:rgba(124,92,255,.8);background:linear-gradient(180deg,rgba(124,92,255,.42),rgba(124,92,255,.14));box-shadow:0 0 16px rgba(124,92,255,.35);color:#fff}
 </style>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=VT323&family=Share+Tech+Mono&display=swap">
@@ -8140,6 +8145,73 @@ function proSyncView() { if (!PROV || !PRO) return; const sl = $('viewSize'), b 
     if (PRO.mini) { PRO.mini = false; PRO.sw = PRO.lastBig || 22; proClamp(); flTag('▦ FULL', 800); }
     else { PRO.lastBig = PRO.sw; PRO.mini = true; proFit(true); flTag('▦ MINI: the whole pattern', 900); }
     proSyncView(); }; }
+
+/* ================= CRAZY MODE (owner 2026-12-01): "a crazy mode button where you use everything, for any generation, because that's how
+   you get some cool stuff on accident". Off = every generator exactly as before. On = after GENERATE / VAR / BREAKS / MORE BREAKS / SONG /
+   MAKE ME A TRACK (and Ghost House's house engine) made the drums, a seeded pass throws in everything in the banks GENERATE uses: vocal chops,
+   laughs, FX and transitions at phrase ends, a loop under a phrase, reverse suck-ins, crashes on the big downbeats, and hats / percs that
+   turn into sounds from any other drum. Kick and backbeat stay where they are; sounds with a key still follow the song's key. ================= */
+var CRZ = false; try { CRZ = localStorage.getItem('gb_crazy') === '1'; } catch { /* fine */ }
+function crzRng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+function crzPools() {
+  const b = GK(), P0 = {}, inst = cat => INST.findIndex(x => x.kit === cat);
+  CATS.filter(c => c !== 'piano' && inst(c) >= 0).forEach(cat => { let l = keyList(cat, bankList(b, cat)); if (!l.length && b !== 'all') l = keyList(cat, bankList('all', cat)); P0[cat] = {i: inst(cat), l}; });
+  const loops = []; CATS.filter(c => c !== 'piano').forEach(cat => (KITMAN[cat] || []).forEach((x, k) => { if (x && x.lp && inBank(b, x)) loops.push({i: inst(cat), s: k}); }));
+  return {P: P0, loops};
+}
+function crazyApply() {
+  if (!CRZ || pst().page !== 'drums' || pst().mode) return 0; const p = P(); if (p.rpb) return 0;
+  const {P: PL, loops} = crzPools(), r = crzRng(1 + Math.floor(Math.random() * 1e9)), n = p.rows.length, bars = Math.max(1, Math.round(n / SPB));
+  const pick = a => a[Math.floor(r() * a.length)], has = c => PL[c] && PL[c].l.length && PL[c].i >= 0;
+  const any = () => { const cs = Object.keys(PL).filter(has); if (!cs.length) return null; const c = pick(cs); return {i: PL[c].i, s: pick(PL[c].l), cat: c}; };
+  const fxS = () => has('fx') ? {i: PL.fx.i, s: pick(PL.fx.l), cat: 'fx'} : any();
+  const cell = (src, x) => { const c = Object.assign({i: src.i, s: src.s, p: 0, v: 85, fx: '', pr: 4}, x || {}); if (c.s == null || c.s < 0) delete c.s; return c; };
+  // lanes: the empty ones are CRAZY's (one more channel if there is room and none is free)
+  const used = l => p.rows.some(rw => rw[l]);
+  let free = []; for (let l = 0; l < p.ch; l++) if (!used(l) && !isLocked(l)) free.push(l);
+  if (free.length < 2 && p.ch < MAXCH) { ensureCh(Math.min(MAXCH, p.ch + (2 - free.length))); for (let l = 0; l < P().ch; l++) if (!free.includes(l) && !P().rows.some(rw => rw[l]) && !isLocked(l)) free.push(l); }
+  const rows = P().rows, L1 = free[0], L2 = free[1] != null ? free[1] : free[0];
+  const put = (s, l, c, over) => { if (l == null || s < 0 || s >= n || isLocked(l)) return false; if (rows[s][l] && !over) return false; rows[s][l] = c; return true; };
+  let ch = 0; const FXN = [['STUT', 4, 9], ['TAPE', 3, 6], ['ECHO', 3, 8], ['PING', 4, 9], ['RETRIG', 3, 0], ['PSLIDE', 3, 0], ['CUT', 2, 0], ['', 4, 0], ['', 4, 0]];
+  for (let b0 = 0; b0 < bars; b0 += 4) {
+    const o = b0 * SPB, end = Math.min(n, o + 4 * SPB), last = end - SPB, big = (b0 / 4) % 2 === 1 || end >= n;
+    // 1. the phrase end: a vocal / laugh / FX, pitched and effected
+    if (r() < (big ? .9 : .7)) { const st = last + pick([8, 10, 12, 12, 13, 14]), f = pick(FXN), src = fxS();
+      if (src && put(st, L1, cell(src, {v: 80 + Math.floor(r() * 30), p: pick([0, 0, 0, -5, -12, 7, 12, -7]), fx: f[0], pr: f[1], ...(f[2] ? {q: f[2]} : {}), l: Math.max(1, end - st)}))) ch++; }
+    // 2. vocal chops sprinkled on off-beats, cut short
+    const chops = Math.floor(r() * 3) + (big ? 1 : 0);
+    for (let k = 0; k < chops; k++) { const st = o + Math.floor(r() * (end - o - 4)), src = fxS(); if (!src || st % 4 === 0) continue;
+      if (put(st, L2, cell(src, {v: 60 + Math.floor(r() * 35), p: pick([0, 0, 5, 7, 12, -12, -5]), fx: pick(['CUT', 'CUT', 'STUT', '']), pr: pick([2, 3, 4]), l: pick([1, 1, 2])}))) ch++; }
+    // 3. a loop under the phrase (now and then)
+    if (loops.length && r() < .35) { const lp = pick(loops); if (put(o, L2, cell(lp, {v: 70, l: Math.min(2 * SPB, end - o), fx: pick(['', '', 'TAPE', 'CUT']), pr: 3}), true)) ch++; }
+    // 4. a reverse suck-in into the next phrase
+    if (end < n && r() < .55) { const src = pick([fxS(), has('crash') ? {i: PL.crash.i, s: pick(PL.crash.l)} : null].filter(Boolean)); if (src && put(end - 4, L1, cell(src, {v: 75, rv: 1, st: 40 + Math.floor(r() * 30), l: 4}))) ch++; }
+    // 5. a crash or impact on the big downbeats
+    if (o > 0 && r() < (big ? .8 : .4)) { const src = r() < .6 && has('crash') ? {i: PL.crash.i, s: pick(PL.crash.l)} : fxS(); if (src && put(o, L1, cell(src, {v: 95, p: pick([0, 0, -2, -5])}))) ch++; }
+  }
+  // 6. accidents: hats, percs, claps and ghost notes turn into any other sound (kick + backbeat stay)
+  rows.forEach((rw, s) => rw.forEach((c, l) => { if (!c || c.m || free.includes(l) || c.i === PIANO_I || (typeof SYN_I !== 'undefined' && c.i === SYN_I)) return;
+    const R = apxRole(c), st = s % SPB; if (R === 'k' || (R === 's' && (st === 4 || st === 12) && c.v >= 60)) return;
+    if (r() < (R === 'h' ? .08 : R === 'p' || R === 'o' ? .2 : .1)) { const src = any(); if (!src) return; c.i = src.i; c.s = src.s; if (r() < .5) c.p = (c.p || 0) + pick([-12, -7, -5, 5, 7, 12]); if (r() < .3 && !c.fx) { const f = pick(FXN); c.fx = f[0]; c.pr = f[1]; } ch++; } }));
+  if (ch) { if (takes[takeAt] && takes[takeAt].pat === cur) takes[takeAt].rows = JSON.stringify(rows); touched(); layout(); }
+  return ch;
+}
+{ let depth = 0; const W = f0 => function (...a) { depth++; let res; try { res = f0.apply(this, a); } finally { depth--; } if (!depth) crazyApply(); return res; };
+  if (typeof generate === 'function') generate = W(generate);
+  if (typeof breaks === 'function') breaks = W(breaks);
+  if (typeof moreBreaks === 'function') moreBreaks = W(moreBreaks);
+  if (typeof houseBrain === 'function') houseBrain = W(houseBrain);
+  if (typeof makeSong === 'function') makeSong = W(makeSong);
+  if (typeof trkDrums === 'function') trkDrums = W(trkDrums); }
+function crzUpd() { document.querySelectorAll('.crzbtn').forEach(b => { b.classList.toggle('on', CRZ); b.textContent = '☢ CRAZY'; b.setAttribute('aria-pressed', CRZ ? 'true' : 'false'); }); }
+function crzBtn() { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn small ghost crzbtn';
+  b.title = 'CRAZY MODE: every GENERATE, VAR, BREAKS, MORE BREAKS, SONG and MAKE ME A TRACK throws in everything: vocal chops, laughs, FX, loops, reverse suck-ins, crashes, and hats / percs that turn into other sounds. Off = exactly as before';
+  b.onclick = () => { CRZ = !CRZ; try { localStorage.setItem('gb_crazy', CRZ ? '1' : '0'); } catch { /* fine */ } crzUpd();
+    toast(CRZ ? '☢ CRAZY ON: the next GENERATE / BREAKS / SONG / TRACK uses everything (vocals, laughs, FX, loops, any drum)' : 'CRAZY OFF: generators exactly as before'); };
+  return b; }
+{ const g = $('genBtn'); if (g) { const w = document.createElement('div'); w.className = 'crzgen'; g.parentNode.insertBefore(w, g); w.appendChild(g); w.appendChild(crzBtn()); }
+  const rt = renderTrk; renderTrk = function () { rt(); const B = $('trkBody'), a = B && B.querySelector('.apxrow'); if (a && !a.querySelector('.crzbtn')) a.appendChild(crzBtn()); crzUpd(); };
+  crzUpd(); }
 
 </script>
 
