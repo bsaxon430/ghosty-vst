@@ -42,3 +42,5 @@ same sound; only the layout changes. The view is a look (`gb_view`, like LINES):
 - Notes: drag to move (Shift / Alt-drag copies, Alt = no snap), drag the right edge for length.
 - Ruler: click sets where PLAY starts (or jumps there while playing), drag draws the loop, right-click removes it, double-click fits the pattern.
 - Code: the end of the page's script (`STUDIO VIEW`: `setProView`, `drawPro`, `proDown`…) draws on `<canvas id="proCv">` in `#proWrap`.
+- Right-click a track header: the whole sound browser for that track (the pick goes on every hit of the track; an empty track draws it). The ⋯ button opens the channel window (pan, lock, select its notes).
+- The VIEW slider and ▦ MINI / FULL zoom the studio view too (MINI: the whole pattern, smaller tracks).
