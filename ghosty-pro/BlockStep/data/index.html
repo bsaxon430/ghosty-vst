@@ -2651,9 +2651,10 @@ let saveT = 0;
 var mixM = [];   // MIX: muted drums (the engine just hears 0)
 function stateJson() { return JSON.stringify({mixv: mix, mixm: mixM, ...pianoJson(), ...synJson(), hack: HACK, glass: GLASS, gho: GHOFF, pats, cur, bpm, swing, sndB, bank, br: BR, mix: mix.map((v, i) => mixM[i] ? 0 : v), key, tmul: TMUL, ...xJson()}); }
 // saved in the project (not in the shared browser storage): the engine choices, GLITCH, MAKE ME A TRACK, MORE BREAKS' style, REVERIE
-function xJson() { try { return {chn: (Array.isArray(CHN) ? CHN : []).slice(0, 16), eng: ENG, engp: Object.assign({}, ENGP), apx: APX, trk: JSON.parse(JSON.stringify(TRK)), more: MB.mode, rev: JSON.parse(JSON.stringify(REV))}; } catch { return {}; } }
+function xJson() { try { return {chn: (Array.isArray(CHN) ? CHN : []).slice(0, 16), trv: (Array.isArray(TRV) ? TRV : []).slice(0, 16), eng: ENG, engp: Object.assign({}, ENGP), apx: APX, trk: JSON.parse(JSON.stringify(TRK)), more: MB.mode, rev: JSON.parse(JSON.stringify(REV))}; } catch { return {}; } }
 function xLoad(o) { try {
   CHN = Array.isArray(o.chn) ? o.chn.slice(0, 16).map(x => typeof x === 'string' ? x.slice(0, 24) : '') : [];   // STUDIO VIEW track names
+  TRV = Array.isArray(o.trv) ? o.trv.slice(0, 16).map(x => x && typeof x === 'object' && INST[x.i] ? {i: x.i | 0, s: x.s == null ? null : +x.s} : null) : [];   // and the sound each empty track draws
   if (o.eng === 'classic' || o.eng === 'fresh' || (o.eng === 'chaos' && $('moreBtn'))) ENG = o.eng;
   if (o.engp && typeof o.engp === 'object') ['piano', 'synth'].forEach(k => { if (o.engp[k] === 'classic' || o.engp[k] === 'fresh') ENGP[k] = o.engp[k]; });
   if (o.apx != null) { APX = Math.max(0, Math.min(100, +o.apx || 0)); document.querySelectorAll('.apxrow input').forEach(x => { x.value = APX; if (x.nextElementSibling) x.nextElementSibling.textContent = APX; }); }
@@ -7880,7 +7881,7 @@ var SCN = (() => {
    (P B N D T C E Z Y, Cmd+C/V/X/B/D/A/Z/L/U/P, Delete, Space, Shift/Alt/Cmd + arrows: here ← → is time, ↑ ↓ is the track).
    Double-click a track name to rename it (KICK, SNARE, HAT…). Drawing on a track plays that track's drum.
    The choice of view is a look (like LINES): the plugin opens in whichever view was used last. */
-var PROV = false, PRO = null, CHN; CHN = Array.isArray(CHN) ? CHN : [];   // (the project may have filled CHN in already)
+var PROV = false, PRO = null, CHN, TRV; CHN = Array.isArray(CHN) ? CHN : []; TRV = Array.isArray(TRV) ? TRV : [];   // TRV: the sound an empty track draws (picked in its sound browser)   // (the project may have filled CHN in already)
 const PRO_UI = '-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,"Helvetica Neue",sans-serif';
 function proInit() {
   if (PRO) return;
@@ -7905,7 +7906,7 @@ const proNW = () => PRO.W < 560 ? 128 : 214;                  // the track heade
 const PRO_RH = 30, PRO_SB = 12;                               // ruler, scrollbar
 const proVH = () => PRO.H >= 380 ? 78 : 0;                    // the velocity lane (hidden in a short window)
 const proTop = () => PRO_RH, proBot = () => PRO.H - proVH() - PRO_SB;
-function proTH() { const ch = P().ch, area = proBot() - proTop() - (PRO.H >= 300 ? 26 : 0); return clamp(Math.floor(area / Math.max(1, ch)), 30, 70); }
+function proTH() { const ch = P().ch, area = proBot() - proTop() - (PRO.H >= 300 ? 26 : 0); return clamp(Math.floor(area / Math.max(1, ch)), PRO.mini ? 16 : 30, PRO.mini ? 44 : 70); }
 function proTotT() { const p = P(), tm = tmap(p); return tm.t[p.rows.length] || p.rows.length; }
 function proTofRF(rf) { const p = P(), tm = tmap(p), n = p.rows.length; if (rf >= n) return tm.t[n] + (rf - n); if (rf <= 0) return tm.t[0] + rf * (tm.d[0] || 1); const r = Math.floor(rf); return tm.t[r] + (rf - r) * tm.d[r]; }
 function proRFofT(T) { const p = P(), tm = tmap(p), n = p.rows.length; if (T <= 0) return 0; if (T >= tm.t[n]) return n + (T - tm.t[n]);
@@ -7917,11 +7918,11 @@ function proClamp() {
   const gw = PRO.W - proNW(), maxX = Math.max(0, proTotT() * PRO.sw + 40 - gw); PRO.sx = clamp(PRO.sx, 0, maxX);
   const gh = proBot() - proTop(), maxY = Math.max(0, P().ch * proTH() + 34 - gh); PRO.sy = clamp(PRO.sy, 0, maxY);
 }
-function proFit(quiet) { const gw = PRO.W - proNW() - 24; PRO.sw = clamp(gw / Math.max(4, proTotT()), 6, 64); PRO.sx = 0; proClamp(); if (!quiet) flTag('ZOOM: WHOLE PATTERN', 900); }
+function proFit(quiet) { const gw = PRO.W - proNW() - 24; PRO.sw = clamp(gw / Math.max(4, proTotT()), PRO.mini ? 1 : 6, 64); PRO.sx = 0; proClamp(); if (!quiet) flTag('ZOOM: WHOLE PATTERN', 900); proSyncView(); }
 function proZoom(f, cx) {
   const ax = cx == null ? proNW() + (PRO.W - proNW()) / 2 : cx, T = proT(ax), nw = clamp(PRO.sw * f, 3, 160);
   if (Math.abs(nw - PRO.sw) < .01) { flTag(f > 1 ? 'ZOOM: BIGGEST' : 'ZOOM: SMALLEST', 700); return; }
-  PRO.sw = nw; PRO.sx = T * nw - (ax - proNW()); proClamp(); userUntil = performance.now() + 1500; flTag(`ZOOM ${Math.round(nw / 22 * 100)}%`, 900);
+  PRO.sw = nw; PRO.sx = T * nw - (ax - proNW()); proClamp(); userUntil = performance.now() + 1500; flTag(`ZOOM ${Math.round(nw / 22 * 100)}%`, 900); proSyncView();
 }
 /* ---- tracks: names, colours, the drum a track plays ---- */
 function proDom(c) {                                          // the drum (and sound) most of this track's hits use
@@ -7940,11 +7941,12 @@ function proAutoName(c) {
   const d = proDom(c); return d ? INST[d.i].name : 'TRACK ' + (c + 1);
 }
 const proName = c => (CHN[c] ? String(CHN[c]) : proAutoName(c));
-function proColor(c) { const d = proDom(c); if (d) return INST[d.i]; const k = proNameInst(CHN[c]); return k >= 0 ? INST[k] : null; }
+function proColor(c) { const d = proDom(c); if (d) return INST[d.i]; if (TRV[c] && INST[TRV[c].i]) return INST[TRV[c].i]; const k = proNameInst(CHN[c]); return k >= 0 ? INST[k] : null; }
 function proVoice(r, c) {                                     // a new hit on track c: the track's own drum, sound and pitch
   const rows = P().rows; let t = null;
   for (let d = 0; d < rows.length && !t; d++) { const a = rows[r - d] && rows[r - d][c], b = rows[r + d] && rows[r + d][c]; t = a || b || null; }
   if (t) { const ce = newCell(t.i, lastLen > 0 ? {l: lastLen} : null); if (t.s != null) ce.s = t.s; else delete ce.s; ce.p = t.p || 0; if (t.v >= 50) ce.v = t.v; return ce; }
+  const tv = TRV[c]; if (tv && INST[tv.i]) { const ce = newCell(tv.i, lastLen > 0 ? {l: lastLen} : null); if (tv.s != null) ce.s = tv.s; else delete ce.s; return ce; }
   const k = proNameInst(CHN[c]); return newCell(k >= 0 ? k : selInst, lastLen > 0 ? {l: lastLen} : null);
 }
 /* ---- hit testing ---- */
@@ -7967,9 +7969,9 @@ const proMinW = () => Math.max(6, Math.min(PRO.sw - 2, 14));
 const proCell = (o, cl) => { const p = P(); if (!cl && !(o.cIn && o.T >= 0 && o.fy < p.rows.length)) return null; return {r: clamp(o.r, 0, p.rows.length - 1), c: clamp(o.c, 0, p.ch - 1)}; };
 function proHeadParts(c) {                                     // the parts of a track header (for clicks and drawing)
   const NW = proNW(), TH = proTH(), y = proY(c), small = NW < 200;
-  const bm = {x: NW - (small ? 46 : 52), y: y + 7, w: small ? 19 : 22, h: 17}, bs = {x: bm.x + bm.w + 4, y: y + 7, w: bm.w, h: 17};
+  const bw = small ? 19 : 22, bm = {x: NW - (small ? 70 : 78), y: y + 7, w: bw, h: 17}, bs = {x: bm.x + bw + 4, y: y + 7, w: bw, h: 17}, bx = {x: bs.x + bw + 4, y: y + 7, w: bw, h: 17};
   const vol = TH >= 40 ? {x: 14, y: y + TH - 10, w: NW - (NW >= 200 ? 52 : 26), h: 5} : null;
-  return {y, TH, bm, bs, vol, name: {x: 12, y: y + 2, w: bm.x - 16, h: Math.min(24, TH - 4)}};
+  return {y, TH, bm, bs, bx, vol, name: {x: 12, y: y + 2, w: bm.x - 16, h: Math.min(24, TH - 4)}};
 }
 const proIn = (o, R) => R && o.x >= R.x && o.x <= R.x + R.w && o.y >= R.y && o.y <= R.y + R.h;
 /* ---- the mouse / finger ---- */
@@ -8007,7 +8009,8 @@ function proDown(e) {
   if (o.zone === 'head') {
     if (!o.cIn) { if (o.c === p.ch && p.ch < MAXCH) { $('chUp').click(); PRO.focus = P().ch - 1; } return; }
     const H = proHeadParts(o.c); PRO.focus = o.c;
-    if (e.button === 2) { openCh(o.c, mod); return; }                // right-click: the channel window (pan, lock, select its notes…)
+    if (e.button === 2) { proSounds(o.c); return; }                  // right-click: every sound, for this whole track
+    if (proIn(o, H.bx)) { openCh(o.c, mod); return; }                // ⋯: the channel window (pan, lock, select its notes…)
     if (proIn(o, H.bm) || proIn(o, H.bs)) { const k = proIn(o, H.bm) ? 'cm' : 'cs'; pushUndo(); const a = chArr(k), v = !a[o.c]; if (k === 'cs' && e.altKey) a.fill(false); a[o.c] = v; save(); if (chPanelOpen()) renderCh();
       toast(k === 'cm' ? `${proName(o.c)} ${v ? 'muted' : 'on'}` : v ? `${proName(o.c)} solo` : 'Solo off'); return; }
     if (H.vol && o.y >= H.vol.y - 5 && o.y <= H.vol.y + H.vol.h + 4 && o.x >= H.vol.x - 4 && o.x <= H.vol.x + H.vol.w + 4) { cap(); PRO.pd = {kind: 'cvol', c: o.c, R: H.vol}; proVol(o); return; }
@@ -8153,7 +8156,7 @@ function proUp(e) {
 function proDbl(e) {
   const o = proHit(e.clientX, e.clientY);
   if (o.zone === 'ruler') { proFit(); return; }
-  if (o.zone === 'head' && o.cIn) { const H = proHeadParts(o.c); if (!proIn(o, H.bm) && !proIn(o, H.bs)) setTimeout(() => proRename(o.c), 0); return; }
+  if (o.zone === 'head' && o.cIn) { const H = proHeadParts(o.c); if (!proIn(o, H.bm) && !proIn(o, H.bs) && !proIn(o, H.bx)) setTimeout(() => proRename(o.c), 0); return; }
   if (o.zone === 'grid' && o.h && o.h.n) { select(o.h.n.r, o.h.n.c); pickUp(o.h.n.ce); }
 }
 function proHover(e) {
@@ -8309,12 +8312,13 @@ function proHead(g, c, now, edited) {
   // second line: the sound
   if (TH >= 48) { const d = proDom(c); let s = d ? sndName(d.i, d.s) : 'empty · draws ' + INST[(proNameInst(CHN[c]) >= 0 ? proNameInst(CHN[c]) : selInst)].name.toLowerCase();
     let hits = 0; p.rows.forEach(r => { if (r[c]) hits++; }); if (hits) s += ` · ${hits}`;
-    if (PRO.hov === c && NW >= 200 && !PRO.pd) { s = 'double-click: rename · right-click: more'; g.fillStyle = 'rgba(185,166,255,.85)'; } else g.fillStyle = 'rgba(139,144,160,.85)';
-    g.font = `500 10px ${PRO_UI}`; g.fillText(s, nx, y + 30, H.bm.x - nx - 6); }
+    if (PRO.hov === c && NW >= 200 && !PRO.pd) { s = 'double-click: rename · right-click: sounds'; g.fillStyle = 'rgba(185,166,255,.85)'; } else g.fillStyle = 'rgba(139,144,160,.85)';
+    g.font = `500 10px ${PRO_UI}`; g.fillText(s, nx, y + 30, NW - nx - 10); }
   // M / S
   const btn = (R, label, onC, active) => { g.fillStyle = active ? onC : 'rgba(255,255,255,.06)'; proRR(g, R.x, R.y, R.w, R.h, 3); g.fill(); g.strokeStyle = active ? 'rgba(0,0,0,.3)' : 'rgba(255,255,255,.12)'; g.lineWidth = 1; proRR(g, R.x + .5, R.y + .5, R.w - 1, R.h - 1, 3); g.stroke();
     g.font = `700 10px ${PRO_UI}`; g.textAlign = 'center'; g.fillStyle = active ? '#111' : 'rgba(220,223,232,.75)'; g.fillText(label, R.x + R.w / 2, R.y + R.h / 2 + .5); g.textAlign = 'left'; };
-  btn(H.bm, 'M', '#ffb547', !!(p.cm && p.cm[c])); btn(H.bs, 'S', '#4fb3ff', !!(p.cs && p.cs[c]));
+  btn(H.bm, 'M', '#ffb547', !!(p.cm && p.cm[c])); btn(H.bs, 'S', '#4fb3ff', !!(p.cs && p.cs[c])); btn(H.bx, '⋯', '#b9a6ff', edited);
+  if (PRO.sndC === c && !$('sndPanel').classList.contains('off')) { g.strokeStyle = '#b9a6ff'; g.lineWidth = 1.5; g.strokeRect(1.5, y + 1.5, NW - 4, TH - 3); }
   // volume (drag) + level flash
   if (H.vol) { const v = chv(p, c), R = H.vol; g.fillStyle = 'rgba(0,0,0,.45)'; proRR(g, R.x, R.y, R.w, R.h, 2.5); g.fill();
     const f = clamp(v / 1.5, 0, 1), col = ins ? ins.rgb : '185,166,255'; const gr = g.createLinearGradient(R.x, 0, R.x + R.w, 0); gr.addColorStop(0, `rgba(${col},.55)`); gr.addColorStop(1, `rgba(${col},${.75 + .25 * lt})`);
@@ -8348,8 +8352,8 @@ function setProView(on, quiet) {
   on = !!on; if (on) proInit(); PROV = on; document.body.classList.toggle('proview', on);
   const b = $('viewBtn'); if (b) { b.classList.toggle('on', on); b.textContent = on ? '▤ STUDIO VIEW: ON' : '▤ STUDIO VIEW'; }
   try { localStorage.setItem('gb_view', on ? 'studio' : 'tracker'); } catch { /* fine */ }
-  if (on) { proLayout(); if (!quiet) toast('STUDIO VIEW: one track per channel, time left to right · double-click a name to rename · same keys as FL'); }
-  else { layout(); if (!quiet) toast('TRACKER VIEW'); }
+  if (on) { proLayout(); proSyncView(); if (!quiet) toast('STUDIO VIEW: one track per channel, time left to right · double-click a name to rename · same keys as FL'); }
+  else { layout(); updView(); if (!quiet) toast('TRACKER VIEW'); }
 }
 /* the keys that mean "time" and "channel" swap sides in this view */
 addEventListener('keydown', e => {
@@ -8372,6 +8376,54 @@ addEventListener('keydown', e => {                              // Tab: switch v
 { const _zb = zoomBy; zoomBy = function (f, cy) { if (PROV) { proZoom(f); return; } return _zb(f, cy); }; }
 $('viewBtn').onclick = () => setProView(!PROV);
 { let v = null; try { v = localStorage.getItem('gb_view'); } catch { /* fine */ } if (v === 'studio') setTimeout(() => setProView(true, true), 0); }
+
+/* ---- a track's sounds (right-click its header): the whole sound browser; the pick goes on every hit of the track ---- */
+function proTrackSnd(c) { const d = proDom(c); if (d) return {i: d.i, s: d.s ?? snd[d.i]}; const tv = TRV[c]; if (tv && INST[tv.i]) return {i: tv.i, s: tv.s ?? snd[tv.i]};
+  const k = proNameInst(CHN[c]), i = k >= 0 ? k : selInst; return {i, s: snd[i]}; }
+function proSounds(c) {
+  PRO.focus = c; PRO.sndC = c; const t = proTrackSnd(c);
+  sp.forNote = false; sp.forSel = false; sp.selU = -1; sp.trkU = -1; sp.cat = INST[t.i].kit || 'kick';
+  sp.bank = typeof selPickBank === 'function' ? selPickBank(sp.cat, t.s) : bank;
+  ['chPanel', 'mixPanel', 'brPanel'].forEach(id => $(id) && $(id).classList.add('off')); if (sel) select(null);
+  $('spFind').value = ''; renderSounds(); $('sndPanel').classList.remove('off');
+  requestAnimationFrame(() => { const L = $('spList'), on = L.querySelector('.on'); $('sndPanel').scrollTop = 0; if (on) L.scrollTop = Math.max(0, on.offsetTop - L.offsetTop - L.clientHeight / 2 + on.offsetHeight / 2); if (typeof winClamp === 'function') winClamp($('sndPanel')); });
+}
+const proSndOn = () => PRO && PRO.sndC != null && PRO.sndC >= 0 && PRO.sndC < P().ch;
+{ const _rs = renderSounds; renderSounds = function () {
+    if (!proSndOn()) return _rs();
+    const c = PRO.sndC, t = proTrackSnd(c), f = sp.forSel, si = sp.selI, ss = sp.selS;
+    sp.forSel = true; sp.selI = t.i; sp.selS = t.s; try { _rs(); } finally { sp.forSel = f; sp.selI = si; sp.selS = ss; }
+    let n = 0; P().rows.forEach(r => { if (r[c]) n++; });
+    $('spTitle').textContent = `SOUND · TRACK ${c + 1}: ${proName(c)}${n ? ` · ${n} HIT${n === 1 ? '' : 'S'}` : ' · EMPTY'}`;
+  }; }
+{ const _ps = pickSound; pickSound = function (s) {
+    if (!proSndOn()) return _ps(s);
+    const c = PRO.sndC, cat = sp.cat, i0 = instFor(cat), p = P(); if (!INST[i0]) return; wake();
+    if (!(sp.trkU >= 0 && undo.length === sp.trkU)) { pushUndo(); sp.trkU = undo.length; }   // trying sounds = one undo back to where you started
+    let n = 0, first = null; p.rows.forEach(r => { const ce = r[c]; if (!ce) return; ce.i = INST[ce.i] && INST[ce.i].kit === cat ? ce.i : i0; if (s === -2) ce.s = -2; else ce.s = s; ce.sm = 1; n++; first = first || ce; });
+    const i = first ? first.i : i0; TRV[c] = {i, s};
+    if (n) touched(); save(); audition(Object.assign(first ? cloneCell(first) : newCell(i), {s, m: false}));
+    chLit[c] = {t: performance.now(), i};
+    toast(`${proName(c)} → ${INST[i].name}: ${sName(i, s)}${n ? ` · ${n} hit${n === 1 ? '' : 's'}` : ' · new hits on this track'}`);
+    renderSounds();
+  }; }
+new MutationObserver(() => { if (PRO && $('sndPanel').classList.contains('off')) PRO.sndC = null; }).observe($('sndPanel'), {attributes: true, attributeFilter: ['class']});
+addEventListener('pointerdown', e => {                          // the browser opened any other way is for notes / new drums again
+  if (!PRO || PRO.sndC == null || e.target.closest('#sndPanel') || e.target.id === 'proCv') return;
+  if (e.target.closest('#shAll, #sndAll, #selSnd, .sellink, #spClose')) { PRO.sndC = null; setTimeout(() => { if (!$('sndPanel').classList.contains('off')) renderSounds(); }, 0); }
+}, true);
+/* ---- VIEW slider and MINI / FULL drive the studio view's zoom too ---- */
+const PRO_VK = .6;                                             // slider value -> pixels per step
+function proSyncView() { if (!PROV || !PRO) return; const sl = $('viewSize'), b = $('miniBtn'); if (sl) sl.value = clamp(Math.round(PRO.sw / PRO_VK), +sl.min || 2, +sl.max || 96);
+  if (b) { b.classList.toggle('on', !!PRO.mini); b.textContent = PRO.mini ? '▦ FULL' : '▦ MINI'; } }
+{ const _sr = setRow; setRow = function (nr, cy) { if (!PROV || !PRO) return _sr(nr, cy);
+    const v = clamp(Math.round(nr), 2, 96), wasMini = !!PRO.mini; PRO.mini = v <= 12; const T = proT(proNW() + (PRO.W - proNW()) / 2);
+    PRO.sw = v * PRO_VK; PRO.sx = T * PRO.sw - (PRO.W - proNW()) / 2; proClamp(); userUntil = performance.now() + 1500; if (wasMini !== PRO.mini) proLayout(); proSyncView(); }; }
+{ const mb = $('miniBtn'), _mo = mb.onclick; mb.onclick = e => {
+    if (!PROV || !PRO) return _mo && _mo.call(mb, e);
+    if (PRO.mini) { PRO.mini = false; PRO.sw = PRO.lastBig || 22; proClamp(); flTag('▦ FULL', 800); }
+    else { PRO.lastBig = PRO.sw; PRO.mini = true; proFit(true); flTag('▦ MINI: the whole pattern', 900); }
+    proSyncView(); }; }
 
 </script>
 
