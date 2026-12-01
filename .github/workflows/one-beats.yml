@@ -1,0 +1,41 @@
+# Ghosty Beats on its own: the tests that matter + the universal Mac VST3, published as the "test-beats" pre-release.
+# ONEBEATS holds the source branch on its first line (e.g. work/beats-crazy or src/mainplugins).
+name: One plugin (Ghosty Beats)
+on:
+  push:
+    branches: [ builds ]
+    paths: [ ONEBEATS ]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: { group: one-beats, cancel-in-progress: true }
+jobs:
+  one:
+    runs-on: macos-15
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: ctl }
+      - name: Which source
+        id: src
+        run: echo "ref=$(head -1 ctl/ONEBEATS | tr -d '\r' | awk '{print $1}')" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with: { ref: "${{ steps.src.outputs.ref }}", path: src }
+      - name: Tests (crazy, gridedit, rhythm, locks, undo)
+        run: |
+          set -u
+          cmake -S src/ghosty-pro -B tb -DCMAKE_BUILD_TYPE=Release -DGHOSTY_BUILD_CLAP=OFF -DGHOSTY_CLAP_IN_ALL=OFF -DGHOSTY_BUILD_BEATS_TESTS=ON > tcfg.log 2>&1 || { tail -n 60 tcfg.log; exit 1; }
+          cmake --build tb --config Release --parallel $(sysctl -n hw.ncpu) --target BeatsTests > tb.log 2>&1 || { grep -a -E "error:|ld: " tb.log | head -40; tail -n 30 tb.log; exit 1; }
+          T=$(find tb -name BeatsTests -type f -perm -u+x | head -1); echo "$T"
+          set -o pipefail; "$T" test "crazy gridedit rhythm locks undo" 2>&1 | tail -n 80
+      - name: Build universal
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          set -u
+          cmake -S src/ghosty-pro -B build -DCMAKE_BUILD_TYPE=Release "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0 -DGHOSTY_BUILD_CLAP=OFF -DGHOSTY_CLAP_IN_ALL=OFF > cfg.log 2>&1 || { tail -n 60 cfg.log; exit 1; }
+          cmake --build build --config Release --parallel $(sysctl -n hw.ncpu) --target GhostyBeats_VST3 > b.log 2>&1 || { grep -a -E "error:|ld: " b.log | head -40; tail -n 30 b.log; exit 1; }
+          V=$(find build -name "Ghosty Beats.vst3" -type d -prune | head -1); [ -n "$V" ] || { echo MISSING; exit 1; }
+          codesign --force --deep --sign - "$V"; lipo -archs "$V/Contents/MacOS/"*
+          mkdir -p pkg && ditto "$V" "pkg/Ghosty Beats.vst3" && (cd pkg && ditto -c -k --keepParent "Ghosty Beats.vst3" ../Ghosty-Beats-mac-universal.zip)
+          gh release delete test-beats --repo "${{ github.repository }}" --yes --cleanup-tag 2>/dev/null || true
+          gh release create test-beats Ghosty-Beats-mac-universal.zip --repo "${{ github.repository }}" --prerelease --title "Ghosty Beats test build" --notes "Ghosty Beats (universal Mac VST3) from ${{ steps.src.outputs.ref }}."
