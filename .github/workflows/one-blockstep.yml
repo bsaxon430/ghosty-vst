@@ -1,0 +1,50 @@
+# Block Step + Ghost House, built like the release (universal Mac VST3), published as the "test-blockstep" pre-release.
+name: One plugin (Block Step + Ghost House)
+on:
+  push:
+    branches: [ builds ]
+    paths: [ ONEBS ]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: { group: one-blockstep, cancel-in-progress: true }
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { key: blockstep,  ref: src/blockstep,  flags: "-DGHOSTY_BLOCKSTEP=ON -DGHOSTY_BUILD_CLAP=OFF -DGHOSTY_CLAP_IN_ALL=OFF", target: BlockStep_VST3, name: "Block Step.vst3" }
+          - { key: ghosthouse, ref: src/ghosthouse, flags: "-DGHOSTY_GHOSTHOUSE=ON -DGHOSTY_BUILD_CLAP=OFF -DGHOSTY_CLAP_IN_ALL=OFF", target: GhostHouse_VST3, name: "Ghost House.vst3" }
+    name: "${{ matrix.key }}"
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: "${{ matrix.ref }}" }
+      - name: Build universal
+        run: |
+          set -u
+          B="$RUNNER_TEMP/build"
+          cmake -S ghosty-pro -B "$B" -DCMAKE_BUILD_TYPE=Release "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0 ${{ matrix.flags }} > cfg.log 2>&1 || { tail -n 60 cfg.log; exit 1; }
+          cmake --build "$B" --config Release --parallel $(sysctl -n hw.ncpu) --target ${{ matrix.target }} > build.log 2>&1 || { grep -a -E "error:|ld: " build.log | head -40; tail -n 30 build.log; exit 1; }
+          b=$(find "$B" -maxdepth 7 -type d -name "${{ matrix.name }}" -prune | head -1); [ -n "$b" ] || { echo "MISSING"; exit 1; }
+          mkdir -p out && ditto "$b" "out/${{ matrix.name }}" && codesign --force --sign - "out/${{ matrix.name }}"
+          lipo -archs "out/${{ matrix.name }}/Contents/MacOS/"*
+      - uses: actions/upload-artifact@v4
+        with: { name: "${{ matrix.key }}", path: out, retention-days: 14 }
+  release:
+    needs: build
+    runs-on: macos-15
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: arts }
+      - name: Zip and publish
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          mkdir -p rel all
+          find arts -path "*.vst3/Contents/MacOS/*" -type f -exec chmod 755 {} +
+          for v in arts/*/*.vst3; do n=$(basename "$v" .vst3); ditto -c -k --keepParent "$v" "rel/${n// /-}-mac-universal.zip"; ditto "$v" "all/$(basename "$v")"; done
+          ditto -c -k --keepParent all rel/BlockStep-GhostHouse-mac-universal.zip
+          gh release delete test-blockstep --repo "${{ github.repository }}" --yes --cleanup-tag 2>/dev/null || true
+          gh release create test-blockstep rel/*.zip --repo "${{ github.repository }}" --prerelease --title "Block Step + Ghost House: STUDIO VIEW (test build)" --notes "Universal Mac VST3 builds of Block Step and Ghost House with STUDIO VIEW."
