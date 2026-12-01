@@ -201,6 +201,13 @@ public:
     void generateForKit();                             // GENERATE <STYLE>: generatePattern(kitStyle())
     bool varyKeepSounds = false;                       // VARY: the kit's sounds stay (GENERATE SOUNDS is skipped)
     void varyPattern();                                // VARY: the same family and kick foundation as the current pattern, new details (StyleGen.h)
+    // CRAZY (owner 2026-12-01: "a crazy mode button where you use everything, for any generation, that's how you get cool stuff on accident"):
+    // off = every generator exactly as before; on = after a generator made the pattern, crazyPass() throws in FX / vocals / laughs from the banks
+    // GENERATE uses (phrase ends, chops, reverse suck-ins) on free tracks and mutates some hats / percs (pitch jumps, stutters, reverse,
+    // freeze, destruction, sometimes a whole perc track gets a sound of another kind). Kick, snare backbeat, locks and LOCK tracks stay. Per project.
+    bool crazy = false;
+    int crazyPass(gb::Pattern& p);
+    void crazyAssign(int t, const juce::String& name);   // setTrackSound without the break chop (a 3 s vocal stays one hit)
     void generatePattern(int style);                   // 0 INTRICATE, 1 MACHINE GUN, 2 DRILL (also sets 138-146 BPM and a light 808 duck under the kick; DRILL GRIT), 3 REGGAETON (88-100 BPM), 4 TRAP CLASSIC (140-160 BPM)
     void keepIdentity(float keep);                     // KEEP x% IDENTITY, NEW HITS (current pattern)
     void blendPatterns(int a, int b, float w);         // BLEND two patterns into the current one

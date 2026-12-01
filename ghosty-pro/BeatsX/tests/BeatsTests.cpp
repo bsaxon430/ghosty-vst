@@ -581,6 +581,20 @@ static void testShowBeat() {
 }
 
 // the grid edits like FL (Brandon 2026-11-21): a click selects a note (never deletes it); drag moves; shift-drag copies; cmd+C / cmd+V; right-click deletes
+static void testCrazy() {
+    std::printf("[crazy]\n");
+    auto run = [](bool on, gb::Pattern& out, std::array<juce::String, gb::kTracks>& snd, std::array<uint8_t, gb::kTracks>& rl) {
+        BeatsXProcessor p; p.applyKit(0, true); p.model.toolSeed = 4242; p.crazy = on; rl = p.roles(); p.generateForKit();
+        out = p.model.patterns[(size_t) p.currentPattern()]; for (int t = 0; t < gb::kTracks; ++t) snd[(size_t) t] = p.model.tracks[(size_t) t].sound;
+        int fx = 0; for (int t = 0; t < gb::kTracks; ++t) { const auto c = p.categoryOf(snd[(size_t) t]); if (c == "FX" || c == "Glitch") for (auto& st : out.steps[(size_t) t]) if (st.vel) ++fx; } return fx; };
+    gb::Pattern a, b, a2; std::array<juce::String, gb::kTracks> sa, sb, sa2; std::array<uint8_t, gb::kTracks> ra, rb, ra2;
+    const int fxOff = run(false, a, sa, ra), fxOn = run(true, b, sb, rb); run(false, a2, sa2, ra2);
+    bool same = true; for (int t = 0; t < gb::kTracks; ++t) for (int k = 0; k < gb::kMaxSteps; ++k) if (std::memcmp(&a.steps[(size_t) t][(size_t) k], &a2.steps[(size_t) t][(size_t) k], sizeof(gb::Step)) != 0) same = false;
+    CHECK(same && sa == sa2, "CRAZY off: GENERATE is exactly as before (same seed, same beat, same sounds)");
+    CHECK(fxOn > fxOff, "CRAZY on: FX / vocal hits are added (%d with, %d without)", fxOn, fxOff);
+    bool kicks = true; for (int t = 0; t < gb::kTracks; ++t) if (ra[(size_t) t] == gb::RoleKick || ra[(size_t) t] == gb::RoleSnare) for (int k = 0; k < gb::kMaxSteps; ++k) if (a.steps[(size_t) t][(size_t) k].vel != b.steps[(size_t) t][(size_t) k].vel) kicks = false;
+    CHECK(kicks, "CRAZY on: the kick and snare tracks hit exactly where they did");
+}
 static void testGridEdit() {
     std::printf("[gridedit]\n");
     BeatsXProcessor p; p.applyKit(0, true); std::unique_ptr<juce::AudioProcessorEditor> e(p.createEditor()); e->setSize(1200, 760); e->setVisible(true);
@@ -1963,7 +1977,7 @@ int main(int argc, char** argv) {
     if (want("lib")) testLibrary(); if (want("timing")) testTiming();
     { BeatsXProcessor p; if (want("midi")) testMidi(p); if (want("audio")) testAudioExport(p); if (want("undo")) testUndo(p); if (want("rhythm")) testRhythm(p); }
     if (want("samples")) testSamples(); if (want("compat")) testBackCompat();
-    { BeatsXProcessor p; if (want("locks")) testLocks(p); if (want("destruct")) testDestruction2(p); if (want("scripts")) testScripts(p); if (want("scriptbeat")) testScriptBeat(); if (want("gridedit")) testGridEdit(); if (want("follow")) testFollow(); if (want("makedefault")) testMakeDefault(); if (want("dawstop")) testDawStop(); if (want("showbeat")) testShowBeat(); if (want("meters")) testLevelsSharedTheme(p); }
+    { BeatsXProcessor p; if (want("locks")) testLocks(p); if (want("destruct")) testDestruction2(p); if (want("scripts")) testScripts(p); if (want("scriptbeat")) testScriptBeat(); if (want("gridedit")) testGridEdit(); if (want("crazy")) testCrazy(); if (want("follow")) testFollow(); if (want("makedefault")) testMakeDefault(); if (want("dawstop")) testDawStop(); if (want("showbeat")) testShowBeat(); if (want("meters")) testLevelsSharedTheme(p); }
     if (want("gate")) testPunchList();
     if (want("linmel")) testLinearMelody();
     if (want("playnotes")) testPlayOnNotes();

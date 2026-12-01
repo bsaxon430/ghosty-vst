@@ -62,7 +62,7 @@ struct RhythmLab : juce::Component {
     // LINEAR DRUMMING (one voice at a time; see Linear.h): its own tab over the left column
     LinearPanel linear { ed }; juce::TextButton tabTools { "RHYTHM TOOLS" }, tabLinear { "LINEAR DRUMMING" }; bool linearTab = false;
     std::vector<juce::Component*> toolComps;
-    juce::TextButton genS { "GENERATE" }, varyBtn { "VARY" };   // GENERATE <STYLE> (the label follows the kit) and VARY: the style engine (StyleGen.h)
+    juce::TextButton genS { "GENERATE" }, varyBtn { "VARY" };   juce::TextButton crazyBtn { "CRAZY" };   // CRAZY: every GENERATE / VARY / style uses everything in the banks (owner 2026-12-01)   // GENERATE <STYLE> (the label follows the kit) and VARY: the style engine (StyleGen.h)
     juce::TextButton genI { "GENERATE INTRICATE" }, genM { "GENERATE MACHINE GUN" }, genD { "GENERATE DRILL" }, genR { "GENERATE REGGAETON" }, genT { "GENERATE TRAP CLASSIC" }, keepBtn { "KEEP + NEW HITS" }, blendBtn { "BLEND" }, breedNew { "NEW BREED" }, breedNext { "NEXT GENERATION" },
                      styleI { "INTRICATE" }, styleM { "MACHINE GUN" }, dice { "NEW SEED" }, bake { "BAKE TO SONG" };
     Bar evolve, keep, blendW, grit;
@@ -115,6 +115,10 @@ struct RhythmLab : juce::Component {
         breedNext.onClick = [this] { int n = 0; for (bool b : ed.proc.breedStar) n += b; if (ed.proc.breedPool.empty() || n == 0) { say("Star at least one tile first."); return; }
                                      ed.proc.breedNext(16); tiles.playing = -1; tiles.repaint(); say("Generation " + juce::String(ed.proc.breedGeneration) + ": leaning toward your " + juce::String(n) + " favourites."); };
         bake.onClick = [this] { int made = 0; ed.edit([&] { made = ed.proc.bakePerformance(ed.proc.evolveBars); }); say(made ? "Baked " + juce::String(ed.proc.evolveBars) + " evolving bars into patterns " + patName(ed.patIdx() + 1) + "-" + patName(ed.patIdx() + made) + " + the song (SONG MODE on). Open any of them in the TRACKER." : "No room after this pattern to bake into."); };
+        crazyBtn.setClickingTogglesState(true); crazyBtn.setToggleState(ed.proc.crazy, juce::dontSendNotification);
+        crazyBtn.onClick = [this] { ed.proc.crazy = crazyBtn.getToggleState(); say(ed.proc.crazy ? "CRAZY ON: every GENERATE, VARY and style button now throws in everything from your banks: FX, vocals, laughs, reverse suck-ins, stutters and freezes, and percs that turn into other sounds. Kick, snare and locks stay." : "CRAZY OFF: the generators are exactly as before."); };
+        crazyBtn.setTooltip("CRAZY: every GENERATE, VARY and style button uses everything in the banks GENERATE picks from: FX / vocals / laughs on free tracks (phrase ends, chops, reverse suck-ins) and accidents on hats and percs (pitch jumps, stutters, reverse, freeze, destruction, a perc track that becomes another kind of sound). Off = exactly as before. Saved with the project.");
+        addAndMakeVisible(crazyBtn);
         for (auto* b : { &genS, &varyBtn, &genI, &genM, &genD, &genR, &genT, &keepBtn, &blendBtn, &breedNew, &breedNext, &styleI, &styleM, &dice, &bake }) addAndMakeVisible(b);
         for (auto* b : { &genS, &genI, &genM, &genD, &genR, &genT, &breedNew }) b->getProperties().set("accent", true);
         auto lab = [this](juce::Label& l, const juce::String& t) { l.setText(t, juce::dontSendNotification); l.setFont(font(11.0f)); l.setColour(juce::Label::textColourId, GREY); addAndMakeVisible(l); };
@@ -155,6 +159,7 @@ struct RhythmLab : juce::Component {
     void tickStrip() { if (linearTab) linear.tick(); }   // from the editor timer
     void say(const juce::String& s) { if (ed.say) ed.say(s); }
     void sync() {
+        crazyBtn.setToggleState(ed.proc.crazy, juce::dontSendNotification);   // (a project loaded with CRAZY on)
         auto& p = ed.pat(); evolve.setValue(p.evolve * 100.0, juce::dontSendNotification);
         styleI.setToggleState(p.evolveStyle == 0, juce::dontSendNotification); styleM.setToggleState(p.evolveStyle == 1, juce::dontSendNotification);
         fill.setSelectedItemIndex(p.fillEvery >= 8 ? 3 : (p.fillEvery >= 4 ? 2 : (p.fillEvery >= 2 ? 1 : 0)), juce::dontSendNotification);
@@ -192,7 +197,7 @@ struct RhythmLab : juce::Component {
         lFill.setBounds(x, y, 50, 24); fill.setBounds(x + 50, y, 160, 26); lSeed.setBounds(x + 220, y, 120, 26); y += 30;
         arc.setBounds(x, y, w, 58); y += 62;
         lConv.setBounds(x, y, 260, 24); conv.setBounds(x + 264, y, 180, 26); y += 30;
-        genS.setBounds(x, y, 420, 30); varyBtn.setBounds(x + 426, y, 110, 30); y += 34;
+        genS.setBounds(x, y, 320, 30); crazyBtn.setBounds(x + 326, y, 94, 30); varyBtn.setBounds(x + 426, y, 110, 30); y += 34;
         genI.setBounds(x, y, 176, 28); genM.setBounds(x + 180, y, 196, 28); genD.setBounds(x + 380, y, 156, 28); y += 32;
         genR.setBounds(x, y - 2, 168, 28); genT.setBounds(x + 172, y - 2, 192, 28); lGrit.setBounds(x + 368, y, 70, 24); grit.setBounds(x + 438, y, 98, 24); y += 30;
         lKeep.setBounds(x, y, w, 16); y += 17; keep.setBounds(x, y, 360, 24); keepBtn.setBounds(x + 370, y, 166, 24); y += 28;

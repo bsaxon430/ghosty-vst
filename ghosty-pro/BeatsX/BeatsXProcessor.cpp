@@ -713,7 +713,69 @@ void BeatsXProcessor::generatePattern(int style) {
         const auto r = roles(); bool kick = false; for (auto v : r) kick = kick || v == gb::RoleKick;
         if (kick) for (int t = 0; t < gb::kTracks; ++t) { auto& tr = model.tracks[(size_t) t]; if (r[(size_t) t] == gb::Role808 && !tr.lock && tr.duck < 0.01f) tr.duck = 0.4f; }
     }
+    if (crazy) crazyPass(p);   // CRAZY: everything in the banks on top (off = exactly as before)
     publish();
+}
+void BeatsXProcessor::crazyAssign(int t, const juce::String& name) {
+    if (!juce::isPositiveAndBelow(t, gb::kTracks)) return;
+    auto& tr = model.tracks[(size_t) t]; tr.sample = nullptr; tr.sound = name; tr.slices.clear(); tr.regStart = tr.loopStart = 0; tr.regEnd = tr.loopEnd = 1; tr.loopOn = false; tr.choke = 0;
+    if (isMine(name) || isBankSound(name) || categoryOf(name) == "Shared") { if (auto s = lib->loaded(name)) { if (categoryOf(name) == "Shared") { auto cp = std::make_shared<gb::Sound>(*s); cp->category = "Sample"; tr.sample = cp; } else tr.sample = s; } }
+}
+int BeatsXProcessor::crazyPass(gb::Pattern& p) {
+    rescanBanks(); loadBuiltinBanks();
+    juce::Random R((juce::int64) model.toolSeed * 977 + 5); int ch = 0;
+    const bool builtin = genBanks.isEmpty() || genBanks.contains("builtin");
+    auto inBanks = [&](const juce::String& nm) {
+        if (genBanks.isEmpty()) return true;   // GHOST KIT's own sounds: everything is fair game
+        if (auto kb = kitBankOf.find(nm); kb != kitBankOf.end()) return genHas(genBanks, kb->second);
+        if (isMine(nm)) return genBanks.contains(myBankOf[nm]);
+        return builtin; };
+    auto inKey = [&](const juce::String& nm) { if (songKeyRoot < 0) return true; const auto k = ghosty::keys::keyOfName(nm); return ! k.valid() || k.root == songKeyRoot; };
+    juce::StringArray fxPool, anyPool;
+    for (auto& s : lib->sounds()) {
+        if (s->beats > 0 || s->category == "Break" || s->category == "Sample" || ! inBanks(s->name) || ! inKey(s->name)) continue;
+        if (s->category == "FX" || s->category == "Glitch") fxPool.add(s->name);
+        if (s->category != "Shared") anyPool.add(s->name);
+    }
+    if (fxPool.isEmpty()) for (auto& s : lib->sounds()) if (s->beats <= 0 && (s->category == "FX" || s->category == "Glitch") && inKey(s->name)) fxPool.add(s->name);   // (no FX in these banks: any FX)
+    auto pick = [&](const juce::StringArray& a) { return a.isEmpty() ? juce::String() : a[R.nextInt(a.size())]; };
+    const int spb = juce::jmax(1, (int) std::lround(4.0 / gb::stepBeats(p.res))), q = juce::jmax(1, spb / 16), len = p.length, bars = juce::jmax(1, (len + spb - 1) / spb);
+    auto usedAnywhere = [&](int t) { for (auto& pp : model.patterns) for (auto& st : pp.steps[(size_t) t]) if (st.vel) return true; return false; };
+    auto freeStep = [&](int t, int s) { return s >= 0 && s < len && ! protectedStep(p, t, s) && ! p.steps[(size_t) t][(size_t) s].locked(); };
+    // 1. up to two free tracks become CRAZY's FX tracks
+    std::vector<int> fxT;
+    for (int t = 0; t < gb::kTracks && (int) fxT.size() < 2; ++t) { auto& tr = model.tracks[(size_t) t]; if (! tr.lock && tr.sound.isEmpty()) fxT.push_back(t); }
+    for (int t = 0; t < gb::kTracks && (int) fxT.size() < 2; ++t) { auto& tr = model.tracks[(size_t) t]; if (! tr.lock && ! tr.sound.isEmpty() && ! usedAnywhere(t) && std::find(fxT.begin(), fxT.end(), t) == fxT.end()) fxT.push_back(t); }
+    if (! fxPool.isEmpty()) for (int t : fxT) { const auto nm = pick(fxPool); if (nm.isNotEmpty()) { crazyAssign(t, nm); auto& tr = model.tracks[(size_t) t]; tr.vol = 0.7f; tr.pitch = 0; tr.decay = 1; tr.mute = false; ++ch; } }
+    else fxT.clear();
+    auto hit = [&](int t, int s, int vel) -> gb::Step* { if (! freeStep(t, s)) return nullptr; auto& st = p.steps[(size_t) t][(size_t) s]; st = gb::Step(); st.vel = (uint8_t) juce::jlimit(1, 127, vel); return &st; };
+    static const int pitches[] { 0, 0, 0, -5, -12, 7, 12, -7, 5 };
+    for (int b0 = 0; b0 < bars; b0 += 4) {
+        const int o = b0 * spb, end = juce::jmin(len, o + 4 * spb), last = juce::jmax(o, end - spb); const bool big = (b0 / 4) % 2 == 1 || end >= len;
+        if (fxT.size() > 0 && R.nextFloat() < (big ? 0.9f : 0.7f)) {   // the phrase end: a vocal / laugh / FX, pitched, sometimes stuttered or frozen
+            static const int at[] { 8, 10, 12, 12, 13, 14 };
+            if (auto* st = hit(fxT[0], last + at[R.nextInt(6)] * q, 90 + R.nextInt(30))) { st->pitch = (int8_t) pitches[R.nextInt(9)];
+                const int k = R.nextInt(6); if (k == 0) { st->rate = 16; st->roll = (uint8_t) (3 + R.nextInt(4)); st->velRamp = -60; } else if (k == 1) { st->freeze = (uint8_t) (20 + R.nextInt(40)); } else if (k == 2) st->destroy = 40; else if (k == 3) { st->pitchRamp = (int8_t) (R.nextBool() ? 12 : -12); st->rate = 8; st->roll = 4; }
+                ++ch; } }
+        const int chops = R.nextInt(3) + (big ? 1 : 0);   // vocal chops on off-beats, cut short
+        for (int k = 0; k < chops && ! fxT.empty(); ++k) { const int t = fxT[fxT.size() > 1 ? 1 : 0], s = o + R.nextInt(juce::jmax(1, end - o - 2 * q)); if (s % (4 * q) == 0) continue;
+            if (auto* st = hit(t, s, 70 + R.nextInt(35))) { st->pitch = (int8_t) pitches[R.nextInt(9)]; st->cut = (uint8_t) (25 + R.nextInt(35)); if (R.nextInt(3) == 0) { st->rate = 8; st->roll = 2; } ++ch; } }
+        if (! fxT.empty() && end < len && R.nextFloat() < 0.55f) if (auto* st = hit(fxT[0], end - 4 * q, 80)) { st->flags |= 1; st->offset = (uint8_t) (30 + R.nextInt(30)); ++ch; }   // a reverse suck-in into the next phrase
+    }
+    // 2. accidents on hats / percs / others (kick, snare, 808, breaks stay)
+    const auto rl = roles();
+    for (int t = 0; t < gb::kTracks; ++t) {
+        const auto r = rl[(size_t) t]; auto& tr = model.tracks[(size_t) t];
+        if (tr.lock || std::find(fxT.begin(), fxT.end(), t) != fxT.end() || ! (r == gb::RoleHat || r == gb::RolePerc || r == gb::RoleOpenHat || r == gb::RoleOther)) continue;
+        for (int s = 0; s < p.lenOf(t); ++s) { auto& st = p.steps[(size_t) t][(size_t) s]; if (! st.vel || protectedStep(p, t, s) || st.locked()) continue;
+            if (R.nextFloat() >= (r == gb::RoleHat ? 0.08f : 0.18f)) continue;
+            switch (R.nextInt(6)) { case 0: st.pitch = (int8_t) juce::jlimit(-24, 24, st.pitch + pitches[R.nextInt(9)] + (R.nextBool() ? 12 : -12)); break; case 1: st.flags |= 1; break;
+                                    case 2: st.rate = (uint8_t) (R.nextBool() ? 16 : 12); st.roll = (uint8_t) (3 + R.nextInt(5)); st.accel = (int8_t) (R.nextBool() ? 60 : -60); break;
+                                    case 3: st.freeze = (uint8_t) (10 + R.nextInt(30)); break; case 4: st.destroy = (uint8_t) (40 + R.nextInt(50)); break; default: st.frev = (uint8_t) (1 + R.nextInt(7)); }
+            ++ch; }
+        if (r == gb::RolePerc || r == gb::RoleOther) if (R.nextFloat() < 0.35f && ! anyPool.isEmpty()) { const auto nm = pick(anyPool); if (nm.isNotEmpty() && nm != tr.sound) { crazyAssign(t, nm); ++ch; } }   // a perc track becomes a sound of any other kind
+    }
+    return ch;
 }
 int BeatsXProcessor::kitStyle() const { return gb::sty::styleFor(model.kit); }
 void BeatsXProcessor::generateForKit() { generatePattern(kitStyle()); }
@@ -1143,7 +1205,7 @@ void BeatsXProcessor::getStateInformation(juce::MemoryBlock& dest) {
     if (sync.getMode() != ghosty::SyncTransport::Mode::Daw) state.setProperty("syncmode", 1, nullptr); else state.removeProperty("syncmode", nullptr);
     if (sync.getOwnBpm() != 120.0) state.setProperty("ownbpm", sync.getOwnBpm(), nullptr); else state.removeProperty("ownbpm", nullptr);
     if (tempoMul.load() != ghosty::tempomul::Normal) state.setProperty(ghosty::tempomul::stateKey, tempoMul.load(), nullptr); else state.removeProperty(ghosty::tempomul::stateKey, nullptr);   // TEMPO (per project)
-    state.setProperty("songkey", songKeyRoot < 0 ? -1 : songKeyRoot + (songKeyMinor ? 0 : 12), nullptr); state.setProperty("kitsrc", kitSource, nullptr); state.setProperty("genbanks", genBanks.joinIntoString("|"), nullptr); state.setProperty("autopick", autoPick, nullptr);   // SOUNDS FROM (per project)
+    state.setProperty("songkey", songKeyRoot < 0 ? -1 : songKeyRoot + (songKeyMinor ? 0 : 12), nullptr); state.setProperty("kitsrc", kitSource, nullptr); if (crazy) state.setProperty("crazy", 1, nullptr); else state.removeProperty("crazy", nullptr);   // CRAZY (per project) state.setProperty("genbanks", genBanks.joinIntoString("|"), nullptr); state.setProperty("autopick", autoPick, nullptr);   // SOUNDS FROM (per project)
     if (! normaliseSamples) state.setProperty("normalise", 0, nullptr); else state.removeProperty("normalise", nullptr);   // (per project; written only when not the default)
     if (midiChannel == 10) state.setProperty("midich", 10, nullptr); else state.removeProperty("midich", nullptr);
     dest.reset(); juce::MemoryOutputStream mo(dest, false); state.writeToStream(mo);   // NOT-EXPORT: the host project state
@@ -1183,7 +1245,7 @@ void BeatsXProcessor::restoreState(const void* data, int size, bool keepBypass) 
     if (!keepBypass) playMode.store(juce::jlimit(0, 1, (int) t.getProperty("playmode", 0)));
     {   // SOUNDS FROM: as the project had it; a beat saved before banks existed keeps Ghost Kit's own sounds (and GENERATE leaves them alone)
         { const int sk = (int) t.getProperty("songkey", -1); songKeyRoot = sk < 0 ? -1 : sk % 12; songKeyMinor = sk < 12; }   // SONG KEY (old projects: off)
-        kitSource = t.getProperty("kitsrc", "stock").toString(); autoPick = t.getProperty("autopick", "").toString();
+        kitSource = t.getProperty("kitsrc", "stock").toString(); crazy = (int) t.getProperty("crazy", 0) != 0; autoPick = t.getProperty("autopick", "").toString();
         genBanks = juce::StringArray::fromTokens(t.getProperty("genbanks", "").toString(), "|", ""); genBanks.removeEmptyStrings(); sourceApplied = true; }
     if (!keepBypass) tempoMul.store(ghosty::tempomul::clampCode((int) t.getProperty(ghosty::tempomul::stateKey, (int) ghosty::tempomul::Normal)));   // TEMPO (old projects: 1x)
     if (!keepBypass) { normaliseSamples = (int) t.getProperty("normalise", 1) != 0; midiChannel = (int) t.getProperty("midich", 1) == 10 ? 10 : 1; }   // (per project; old projects: the defaults)
