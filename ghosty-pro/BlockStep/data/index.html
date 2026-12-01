@@ -1126,6 +1126,16 @@ body.sc-anime:not(.hack) .stat{border:0 solid transparent;border-image:var(--b-o
 body.sc-anime.noglass:not(.hack) .lab,body.sc-anime.noglass:not(.hack) .englab,body.sc-anime.noglass:not(.hack) .tmul b,body.sc-anime.noglass:not(.hack) .pat,body.sc-anime.noglass:not(.hack) .sname,body.sc-anime.noglass:not(.hack) #kitStat{text-shadow:0 0 4px #fffaf0,0 0 2px #fffaf0,0 0 7px #fffaf0;color:#2b1d14}
 body.sc-city.noglass:not(.hack) .lab,body.sc-city.noglass:not(.hack) .englab{text-shadow:0 0 5px #05030c,0 0 2px #05030c}
 
+
+/* STUDIO VIEW (owner 2026-12-01): the DAW-style sequencer (drawn on #proCv) takes the tracker's place */
+#proWrap{display:none;flex:1;position:relative;min-width:0;min-height:0;overflow:hidden;border-radius:inherit;background:#15161b}
+body.proview #proWrap{display:block}
+body.proview #scroller,body.proview #trk>.vwrap{display:none!important}
+body.proview .sheet{right:8px}
+#proCv{display:block;width:100%;height:100%;touch-action:none;user-select:none;-webkit-user-select:none}
+#proName{position:absolute;z-index:6;height:24px;box-sizing:border-box;font:700 12.5px -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;letter-spacing:.02em;text-transform:uppercase;background:#0e0f13;color:#fff;border:1px solid #7c5cff;border-radius:4px;padding:0 6px;outline:none;box-shadow:0 0 0 3px rgba(124,92,255,.28)}
+#viewBtn{flex:none;white-space:nowrap}
+#viewBtn.on{border-color:rgba(124,92,255,.8);background:linear-gradient(180deg,rgba(124,92,255,.42),rgba(124,92,255,.14));box-shadow:0 0 16px rgba(124,92,255,.35);color:#fff}
 </style>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=VT323&family=Share+Tech+Mono&display=swap">
 <canvas id="bg" aria-hidden="true"></canvas><canvas id="scn" aria-hidden="true"></canvas>
@@ -1181,6 +1191,8 @@ body.sc-city.noglass:not(.hack) .lab,body.sc-city.noglass:not(.hack) .englab{tex
   </section>
 
   <div class="flbar" id="flbar" aria-label="Tools (same keys as FL Studio's piano roll)">
+    <button type="button" class="btn small ghost" id="viewBtn" title="STUDIO VIEW (Tab): the beat laid out like Ableton / FL / Logic: one named track per channel, time left to right, a velocity lane. Same tools and keys. Click again for the tracker">▤ STUDIO VIEW</button>
+    <span class="sep"></span>
     <div class="flts" id="flTools"></div>
     <span class="sep"></span>
     <button type="button" class="btn small ghost icon" id="undoBtn2" title="Undo (Cmd+Z)" aria-label="Undo">↶</button>
@@ -1440,7 +1452,7 @@ try { window.__JUCE__.backend.emitEvent('bs_log', {text: 'page script start, bri
 const localStorage = (() => {
   let real = null; try { real = window.localStorage; } catch { /* storage off */ }
   if (!(window.__JUCE__ && window.__JUCE__.backend)) return real;   // the web page: as before
-  const LOOK = new Set(['gb_gridl', 'gb_ghosts', 'gb_scene']), mem = new Map();
+  const LOOK = new Set(['gb_gridl', 'gb_ghosts', 'gb_scene', 'gb_view']), mem = new Map();
   return {
     getItem: k => { k = String(k); if (LOOK.has(k)) { try { return real ? real.getItem(k) : null; } catch { return null; } } return mem.has(k) ? mem.get(k) : null; },
     setItem: (k, v) => { k = String(k); if (LOOK.has(k)) { try { if (real) real.setItem(k, String(v)); } catch { /* fine */ } return; } mem.set(k, String(v)); setTimeout(() => { try { save(); } catch { /* not ready yet */ } }, 0); },   // the project keeps it (xJson)
@@ -2639,8 +2651,9 @@ let saveT = 0;
 var mixM = [];   // MIX: muted drums (the engine just hears 0)
 function stateJson() { return JSON.stringify({mixv: mix, mixm: mixM, ...pianoJson(), ...synJson(), hack: HACK, glass: GLASS, gho: GHOFF, pats, cur, bpm, swing, sndB, bank, br: BR, mix: mix.map((v, i) => mixM[i] ? 0 : v), key, tmul: TMUL, ...xJson()}); }
 // saved in the project (not in the shared browser storage): the engine choices, GLITCH, MAKE ME A TRACK, MORE BREAKS' style, REVERIE
-function xJson() { try { return {eng: ENG, engp: Object.assign({}, ENGP), apx: APX, trk: JSON.parse(JSON.stringify(TRK)), more: MB.mode, rev: JSON.parse(JSON.stringify(REV))}; } catch { return {}; } }
+function xJson() { try { return {chn: (Array.isArray(CHN) ? CHN : []).slice(0, 16), eng: ENG, engp: Object.assign({}, ENGP), apx: APX, trk: JSON.parse(JSON.stringify(TRK)), more: MB.mode, rev: JSON.parse(JSON.stringify(REV))}; } catch { return {}; } }
 function xLoad(o) { try {
+  CHN = Array.isArray(o.chn) ? o.chn.slice(0, 16).map(x => typeof x === 'string' ? x.slice(0, 24) : '') : [];   // STUDIO VIEW track names
   if (o.eng === 'classic' || o.eng === 'fresh' || (o.eng === 'chaos' && $('moreBtn'))) ENG = o.eng;
   if (o.engp && typeof o.engp === 'object') ['piano', 'synth'].forEach(k => { if (o.engp[k] === 'classic' || o.engp[k] === 'fresh') ENGP[k] = o.engp[k]; });
   if (o.apx != null) { APX = Math.max(0, Math.min(100, +o.apx || 0)); document.querySelectorAll('.apxrow input').forEach(x => { x.value = APX; if (x.nextElementSibling) x.nextElementSibling.textContent = APX; }); }
@@ -5959,7 +5972,7 @@ function draw0(now) {
   for (let c = c0; c <= c1; c++) { const x = GUT + c * colW - sl, L2 = chLit[c], lt = L2 ? Math.max(0, 1 - (now - L2.t) / 300) : 0;
     const lk = isLocked(c), on = chOn(p, c), cvv = chv(p, c), tag = (pst().mode && c < 6 && colW >= 90 ? ' ' + PROLE[c] : '') + (chpan(p, c) ? ' ' + panTxt(chpan(p, c)) : '') + (p.cm && p.cm[c] ? ' M' : '') + (p.cs && p.cs[c] ? ' S' : '') + (cvv !== 1 ? ' ' + Math.round(cvv * 100) + '%' : '');
     if (chEd.has(c)) { g.fillStyle = 'rgba(168,85,247,.28)'; g.fillRect(x + 3, 3, colW - 6, HEAD - 6); }
-    g.fillStyle = lk ? '#fbbf24' : !on ? 'rgba(156,163,175,.5)' : lt > 0 ? INST[L2.i].c : 'rgba(245,243,255,.85)'; g.fillText(colW < 44 ? String(c + 1) : (lk ? '🔒' : '') + 'CH' + (c + 1) + tag, x + colW / 2, HEAD / 2);
+    g.fillStyle = lk ? '#fbbf24' : !on ? 'rgba(156,163,175,.5)' : lt > 0 ? INST[L2.i].c : 'rgba(245,243,255,.85)'; g.fillText(colW < 44 ? String(c + 1) : (lk ? '🔒' : '') + (CHN && CHN[c] ? String(CHN[c]).slice(0, colW < 90 ? 6 : 12) : 'CH' + (c + 1)) + tag, x + colW / 2, HEAD / 2);
     if (lt > 0) { g.save(); g.shadowColor = INST[L2.i].c; g.shadowBlur = 10; g.fillStyle = INST[L2.i].c; g.globalAlpha = lt; g.fillRect(x + 8, HEAD - 3, colW - 16, 2); g.restore(); } }
   g.restore();
   g.fillStyle = 'rgba(156,163,175,.9)'; g.fillText(CH > Math.floor((W - GUT) / colW) ? `${c0 + 1}-${Math.min(CH, Math.floor((sl + W - GUT) / colW))}/${CH}` : 'STEP', GUT / 2 + 2, HEAD / 2);
@@ -6094,7 +6107,7 @@ function draw(now) {
   for (let c = c0; c <= c1; c++) { const x = GUT + c * colW - sl, L2 = chLit[c], lt = L2 ? Math.max(0, 1 - (now - L2.t) / 300) : 0;
     const lk = isLocked(c), on = chOn(p, c), cvv = chv(p, c), tag = (pst().mode && c < 6 && colW >= 90 ? ' ' + PROLE[c] : '') + (chpan(p, c) ? ' ' + panTxt(chpan(p, c)) : '') + (p.cm && p.cm[c] ? ' M' : '') + (p.cs && p.cs[c] ? ' S' : '') + (cvv !== 1 ? ' ' + Math.round(cvv * 100) + '%' : '');
     if (chEd.has(c)) { g.fillStyle = T.headSel; g.fillRect(x + 3, 3, colW - 6, HEAD - 6); }
-    g.fillStyle = lk ? T.headLock : !on ? T.headOff : lt > 0 ? INST[L2.i].c : T.headTxt; g.fillText(colW < 44 ? String(c + 1) : (lk ? '🔒' : '') + 'CH' + (c + 1) + tag, x + colW / 2, HEAD / 2);
+    g.fillStyle = lk ? T.headLock : !on ? T.headOff : lt > 0 ? INST[L2.i].c : T.headTxt; g.fillText(colW < 44 ? String(c + 1) : (lk ? '🔒' : '') + (CHN && CHN[c] ? String(CHN[c]).slice(0, colW < 90 ? 6 : 12) : 'CH' + (c + 1)) + tag, x + colW / 2, HEAD / 2);
     if (lt > 0) { g.save(); g.shadowColor = INST[L2.i].c; g.shadowBlur = 10; g.fillStyle = INST[L2.i].c; g.globalAlpha = lt; g.fillRect(x + 8, HEAD - 3, colW - 16, 2); g.restore(); } }
   g.restore();
   g.fillStyle = T.headStep; g.fillText(CH > Math.floor((W - GUT) / colW) ? `${c0 + 1}-${Math.min(CH, Math.floor((sl + W - GUT) / colW))}/${CH}` : 'STEP', GUT / 2 + 2, HEAD / 2);
@@ -6154,7 +6167,7 @@ function frame(ts) {
   drummer.tick(now);
   requestAnimationFrame(frame);
 }
-const drawer = now => draw(now);
+const drawer = now => (PROV ? drawPro(now) : draw(now));   // STUDIO VIEW draws its own
 
 /* ---------- the logo: a blocky drummer ghost (same body, band and pixel shades as Ghost Money's ghost) ---------- */
 function mountDrummer(el) {
@@ -7859,6 +7872,506 @@ var SCN = (() => {
     hit(i, v) { if (i >= 0 && i < 16) { pulse[i] = 1; hitAt[i] = performance.now(); } const n = INST[i] && INST[i].name, w = performance.now(); if (n === 'KICK' || n === 'SUB') { kick = 1; hitAt[20] = w; } else if (n === 'SNARE' || n === 'CLAP') { snare = 1; hitAt[21] = w; } else if (n === 'CRASH') { kick = snare = 1; hitAt[20] = hitAt[21] = w; } },
     redraw() { need = true; }};
 })();
+
+
+/* ================= STUDIO VIEW (owner 2026-12-01) =================
+   The same pattern, the same notes, laid out like a DAW sequencer (Ableton / FL / Logic): one named TRACK per channel
+   running left to right, time across the top, a velocity lane underneath. Every FL tool letter and shortcut works here too
+   (P B N D T C E Z Y, Cmd+C/V/X/B/D/A/Z/L/U/P, Delete, Space, Shift/Alt/Cmd + arrows: here ← → is time, ↑ ↓ is the track).
+   Double-click a track name to rename it (KICK, SNARE, HAT…). Drawing on a track plays that track's drum.
+   The choice of view is a look (like LINES): the plugin opens in whichever view was used last. */
+var PROV = false, PRO = null, CHN; CHN = Array.isArray(CHN) ? CHN : [];   // (the project may have filled CHN in already)
+const PRO_UI = '-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,"Helvetica Neue",sans-serif';
+function proInit() {
+  if (PRO) return;
+  const wrap = document.createElement('div'); wrap.id = 'proWrap';
+  wrap.innerHTML = '<canvas id="proCv" aria-label="Studio view: one track per channel, time runs left to right. Click to place a hit, drag to move, drag the right edge for length."></canvas>'
+    + '<input id="proName" type="text" maxlength="24" spellcheck="false" autocomplete="off" aria-label="Track name" hidden>';
+  trk.insertBefore(wrap, trk.firstChild);
+  const cv = $('proCv');
+  PRO = {wrap, cv, g: cv.getContext('2d'), W: 0, H: 0, sx: 0, sy: 0, sw: 22, fitDone: false, focus: 0, pd: null, hov: null, lastTap: 0};
+  new ResizeObserver(proLayout).observe(wrap);
+  proEvents();
+}
+function proLayout() {
+  if (!PRO) return; const r = PRO.wrap.getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio || 1);
+  PRO.W = Math.max(1, r.width); PRO.H = Math.max(1, r.height); PRO.dpr = dpr;
+  PRO.cv.width = Math.round(PRO.W * dpr); PRO.cv.height = Math.round(PRO.H * dpr); PRO.g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  if (!PRO.fitDone && PRO.W > 50) { proFit(true); PRO.fitDone = true; }
+  proClamp();
+}
+/* ---- geometry: x = time, y = track ---- */
+const proNW = () => PRO.W < 560 ? 128 : 214;                  // the track headers
+const PRO_RH = 30, PRO_SB = 12;                               // ruler, scrollbar
+const proVH = () => PRO.H >= 380 ? 78 : 0;                    // the velocity lane (hidden in a short window)
+const proTop = () => PRO_RH, proBot = () => PRO.H - proVH() - PRO_SB;
+function proTH() { const ch = P().ch, area = proBot() - proTop() - (PRO.H >= 300 ? 26 : 0); return clamp(Math.floor(area / Math.max(1, ch)), 30, 70); }
+function proTotT() { const p = P(), tm = tmap(p); return tm.t[p.rows.length] || p.rows.length; }
+function proTofRF(rf) { const p = P(), tm = tmap(p), n = p.rows.length; if (rf >= n) return tm.t[n] + (rf - n); if (rf <= 0) return tm.t[0] + rf * (tm.d[0] || 1); const r = Math.floor(rf); return tm.t[r] + (rf - r) * tm.d[r]; }
+function proRFofT(T) { const p = P(), tm = tmap(p), n = p.rows.length; if (T <= 0) return 0; if (T >= tm.t[n]) return n + (T - tm.t[n]);
+  let lo = 0, hi = n - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (tm.t[m] <= T + 1e-9) lo = m; else hi = m - 1; } return lo + (T - tm.t[lo]) / (tm.d[lo] || 1); }
+const proX = T => proNW() + T * PRO.sw - PRO.sx;
+const proT = x => (x - proNW() + PRO.sx) / PRO.sw;
+const proY = c => proTop() + c * proTH() - PRO.sy;
+function proClamp() {
+  const gw = PRO.W - proNW(), maxX = Math.max(0, proTotT() * PRO.sw + 40 - gw); PRO.sx = clamp(PRO.sx, 0, maxX);
+  const gh = proBot() - proTop(), maxY = Math.max(0, P().ch * proTH() + 34 - gh); PRO.sy = clamp(PRO.sy, 0, maxY);
+}
+function proFit(quiet) { const gw = PRO.W - proNW() - 24; PRO.sw = clamp(gw / Math.max(4, proTotT()), 6, 64); PRO.sx = 0; proClamp(); if (!quiet) flTag('ZOOM: WHOLE PATTERN', 900); }
+function proZoom(f, cx) {
+  const ax = cx == null ? proNW() + (PRO.W - proNW()) / 2 : cx, T = proT(ax), nw = clamp(PRO.sw * f, 3, 160);
+  if (Math.abs(nw - PRO.sw) < .01) { flTag(f > 1 ? 'ZOOM: BIGGEST' : 'ZOOM: SMALLEST', 700); return; }
+  PRO.sw = nw; PRO.sx = T * nw - (ax - proNW()); proClamp(); userUntil = performance.now() + 1500; flTag(`ZOOM ${Math.round(nw / 22 * 100)}%`, 900);
+}
+/* ---- tracks: names, colours, the drum a track plays ---- */
+function proDom(c) {                                          // the drum (and sound) most of this track's hits use
+  const cnt = new Map(); let best = null, bn = 0;
+  P().rows.forEach(row => { const ce = row[c]; if (!ce) return; const k = ce.i + ':' + (ce.s ?? ''); const n = (cnt.get(k) || 0) + 1; cnt.set(k, n); if (n > bn) { bn = n; best = ce; } });
+  return best;
+}
+function proNameInst(nm) {                                    // a track called "Snare" draws snares, even while it is empty
+  const s = String(nm || '').toLowerCase().replace(/[^a-z0-9]/g, ''); if (!s) return -1;
+  const AL = {hihat: 'HAT', hh: 'HAT', hat: 'HAT', hats: 'HAT', closedhat: 'HAT', openhat: 'OHAT', oh: 'OHAT', ohat: 'OHAT', bd: 'KICK', kick: 'KICK', kicks: 'KICK', sd: 'SNARE', snare: 'SNARE', snares: 'SNARE', clap: 'CLAP', claps: 'CLAP', cp: 'CLAP', perc: 'PERC', percs: 'PERC', tom: 'PERC', toms: 'PERC', rim: 'RIM', rimshot: 'RIM', crash: 'CRASH', cymbal: 'CRASH', ride: 'CRASH', sub: 'SUB', bass: 'SUB', '808': 'SUB', fx: 'FX', piano: 'PIANO', keys: 'PIANO'};
+  const want = AL[s] || Object.keys(AL).filter(k => k.length > 2 && s.startsWith(k)).map(k => AL[k])[0] || s.toUpperCase();
+  return INST.findIndex(x => x.name === want && (x.type === 'synth') === (pst().page === 'synth'));
+}
+function proAutoName(c) {
+  if (pst().mode && c < PROLE.length) return PROLE[c];
+  const d = proDom(c); return d ? INST[d.i].name : 'TRACK ' + (c + 1);
+}
+const proName = c => (CHN[c] ? String(CHN[c]) : proAutoName(c));
+function proColor(c) { const d = proDom(c); if (d) return INST[d.i]; const k = proNameInst(CHN[c]); return k >= 0 ? INST[k] : null; }
+function proVoice(r, c) {                                     // a new hit on track c: the track's own drum, sound and pitch
+  const rows = P().rows; let t = null;
+  for (let d = 0; d < rows.length && !t; d++) { const a = rows[r - d] && rows[r - d][c], b = rows[r + d] && rows[r + d][c]; t = a || b || null; }
+  if (t) { const ce = newCell(t.i, lastLen > 0 ? {l: lastLen} : null); if (t.s != null) ce.s = t.s; else delete ce.s; ce.p = t.p || 0; if (t.v >= 50) ce.v = t.v; return ce; }
+  const k = proNameInst(CHN[c]); return newCell(k >= 0 ? k : selInst, lastLen > 0 ? {l: lastLen} : null);
+}
+/* ---- hit testing ---- */
+function proHit(cx, cy) {
+  const rc = PRO.cv.getBoundingClientRect(), x = cx - rc.left, y = cy - rc.top, p = P(), NW = proNW(), TH = proTH();
+  const o = {x, y, zone: 'grid'};
+  if (y >= PRO.H - PRO_SB) o.zone = 'sb'; else if (proVH() && y >= proBot()) o.zone = x < NW ? 'velhead' : 'vel';
+  else if (y < PRO_RH) o.zone = x < NW ? 'corner' : 'ruler'; else if (x < NW) o.zone = 'head';
+  o.c = Math.floor((y - proTop() + PRO.sy) / TH); o.cIn = o.c >= 0 && o.c < p.ch && y < proBot();
+  o.T = proT(x); o.fy = proRFofT(Math.max(0, o.T)); o.r = clamp(Math.floor(o.fy), 0, p.rows.length - 1);
+  if (o.zone === 'grid' && o.cIn && o.T >= 0 && o.fy < p.rows.length) {
+    let n = null; for (let s = o.r; s >= 0 && s >= o.r - MAXL; s--) { const ce = p.rows[s] && p.rows[s][o.c]; if (!ce) continue;
+      const x0 = proX(proTofRF(s + (ce.o || 0))), x1 = Math.max(x0 + proMinW(), proX(proTofRF(s + (ce.o || 0) + noteLen(ce)))); if (x >= x0 - 1 && x <= x1 + 1) { n = {r: s, c: o.c, ce, x0, x1}; break; } }
+    o.n = n; o.edge = !!n && n.x1 - n.x0 >= 12 && n.x1 - x <= Math.max(5, Math.min(9, (n.x1 - n.x0) * .25));
+    o.h = {r: o.r, c: o.c, n, edge: o.edge, fy: o.fy};
+  }
+  return o;
+}
+const proMinW = () => Math.max(6, Math.min(PRO.sw - 2, 14));
+const proCell = (o, cl) => { const p = P(); if (!cl && !(o.cIn && o.T >= 0 && o.fy < p.rows.length)) return null; return {r: clamp(o.r, 0, p.rows.length - 1), c: clamp(o.c, 0, p.ch - 1)}; };
+function proHeadParts(c) {                                     // the parts of a track header (for clicks and drawing)
+  const NW = proNW(), TH = proTH(), y = proY(c), small = NW < 200;
+  const bm = {x: NW - (small ? 46 : 52), y: y + 7, w: small ? 19 : 22, h: 17}, bs = {x: bm.x + bm.w + 4, y: y + 7, w: bm.w, h: 17};
+  const vol = TH >= 40 ? {x: 14, y: y + TH - 10, w: NW - (NW >= 200 ? 52 : 26), h: 5} : null;
+  return {y, TH, bm, bs, vol, name: {x: 12, y: y + 2, w: bm.x - 16, h: Math.min(24, TH - 4)}};
+}
+const proIn = (o, R) => R && o.x >= R.x && o.x <= R.x + R.w && o.y >= R.y && o.y <= R.y + R.h;
+/* ---- the mouse / finger ---- */
+function proEvents() {
+  const cv = PRO.cv;
+  cv.addEventListener('contextmenu', e => e.preventDefault());
+  cv.addEventListener('pointerdown', proDown);
+  cv.addEventListener('pointermove', e => { lastPX = e.clientX; lastPY = e.clientY; lastE = e; if (PRO.pd) { proDrag(e); return; } proHover(e); });
+  cv.addEventListener('pointerup', proUp); cv.addEventListener('pointercancel', proUp);
+  cv.addEventListener('dblclick', proDbl);
+  cv.addEventListener('wheel', e => {
+    e.preventDefault(); const rc = cv.getBoundingClientRect();
+    if (e.metaKey || e.ctrlKey) { const d = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX; if (d) proZoom(d < 0 ? 1.12 : 1 / 1.12, e.clientX - rc.left); return; }
+    if (e.altKey && (selBox || sel)) { const d = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX; if (d) velSel(d < 0 ? 1.06 : .94); return; }
+    const overY = P().ch * proTH() + 34 > proBot() - proTop();
+    let dx = e.deltaX, dy = e.deltaY; if (e.shiftKey && !dx) { dx = dy; dy = 0; }
+    if (!overY) { dx += dy; dy = 0; }
+    PRO.sx += dx; PRO.sy += dy; proClamp(); userUntil = performance.now() + 1800;
+  }, {passive: false});
+  const nm = $('proName');
+  nm.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') proNameDone(true); else if (e.key === 'Escape') proNameDone(false); });
+  nm.addEventListener('blur', () => proNameDone(true));
+}
+function proDown(e) {
+  lastPT = e.pointerType; lastPX = e.clientX; lastPY = e.clientY; lastE = e; if (!$('proName').hidden) proNameDone(true);
+  const o = proHit(e.clientX, e.clientY), p = P(), mod = e.metaKey || e.ctrlKey; userUntil = Infinity;
+  const cap = () => { try { PRO.cv.setPointerCapture(e.pointerId); } catch { /* fine */ } };
+  if (o.zone === 'sb') { cap(); const gw = PRO.W - proNW(), tot = proTotT() * PRO.sw + 40, tw = Math.max(30, gw * gw / Math.max(gw, tot)), tx = proNW() + (gw - tw) * (PRO.sx / Math.max(1, tot - gw));
+    if (o.x < tx || o.x > tx + tw) PRO.sx = (o.x - proNW() - tw / 2) / Math.max(1, gw - tw) * (tot - gw); proClamp(); PRO.pd = {kind: 'sb', x0: o.x, sx0: PRO.sx, tw, gw, tot}; return; }
+  if (o.zone === 'corner') return;
+  if (o.zone === 'ruler') { cap();
+    if (e.button === 2) { if (p.loop) { pushUndo(); p.loop = null; updLoop(); save(); toast('Loop removed'); } return; }
+    PRO.pd = {kind: 'ruler', a: o.r, x0: o.x, moved: false, prev: p.loop && clone(p.loop)}; return; }
+  if (o.zone === 'vel' || o.zone === 'velhead') { if (o.zone === 'vel') { cap(); PRO.pd = {kind: 'vel', undone: false}; proVelAt(o); } return; }
+  if (o.zone === 'head') {
+    if (!o.cIn) { if (o.c === p.ch && p.ch < MAXCH) { $('chUp').click(); PRO.focus = P().ch - 1; } return; }
+    const H = proHeadParts(o.c); PRO.focus = o.c;
+    if (e.button === 2) { openCh(o.c, mod); return; }                // right-click: the channel window (pan, lock, select its notes…)
+    if (proIn(o, H.bm) || proIn(o, H.bs)) { const k = proIn(o, H.bm) ? 'cm' : 'cs'; pushUndo(); const a = chArr(k), v = !a[o.c]; if (k === 'cs' && e.altKey) a.fill(false); a[o.c] = v; save(); if (chPanelOpen()) renderCh();
+      toast(k === 'cm' ? `${proName(o.c)} ${v ? 'muted' : 'on'}` : v ? `${proName(o.c)} solo` : 'Solo off'); return; }
+    if (H.vol && o.y >= H.vol.y - 5 && o.y <= H.vol.y + H.vol.h + 4 && o.x >= H.vol.x - 4 && o.x <= H.vol.x + H.vol.w + 4) { cap(); PRO.pd = {kind: 'cvol', c: o.c, R: H.vol}; proVol(o); return; }
+    const t = performance.now(); if (mod || chPanelOpen()) openCh(o.c, mod);
+    { const d = proDom(o.c); if (d) { audition(d); chLit[o.c] = {t, i: d.i}; } } return;
+  }
+  // the grid
+  if (o.cIn) PRO.focus = o.c;
+  const h = o.h || null;
+  if (e.button === 2) { e.preventDefault();
+    if (tool === 'zoom') { proZoom(1 / 1.4, o.x); return; }
+    const ci = proCell(o, true); if ((selBox || selPick.size) && !(h && h.n) && ci && inSel(ci.r, ci.c)) { clearSel(); toast('Selection cleared'); return; }
+    cap(); PRO.pd = {kind: 'del', undone: false}; proDelAt(h); return; }
+  if (e.button !== 0) return;
+  if (tool === 'select' && e.shiftKey && !mod && h && h.n && hitSel(h)) { togglePick(h.n.r, h.n.c); return; }
+  if (mod || (tool === 'select' && !hitSel(h))) {
+    const c = proCell(o, true); if (!c || o.T < 0) return; cap();
+    const add = e.shiftKey && selBox ? new Set(selNotes().map(([r, cc]) => pkey(r, cc))) : null;
+    PRO.pd = {kind: 'box', a: c, b: c, x0: e.clientX, y0: e.clientY, add, moved: false}; selPick.clear(); setSel(c, c); return; }
+  if (!h) return;
+  if (e.pointerType === 'touch' && tool === 'pen') { cap(); PRO.pd = {kind: 'tap', h, x0: e.clientX, y0: e.clientY, sx0: PRO.sx, sy0: PRO.sy, moved: false}; return; }
+  cap();
+  switch (tool) {
+    case 'pen': proPen(h, e); break;
+    case 'select': proMoveStart(h, e); break;
+    case 'paint': PRO.pd = {kind: 'paint', undone: false, r0: h.r, step: Math.max(1, Math.round(lastLen) || 1)}; proPaintAt(h); break;
+    case 'paintd': if (h.n) { PRO.pd = {kind: 'mute', undone: false, val: !h.n.ce.m}; proMuteAt(h); } else { PRO.pd = {kind: 'paint', undone: false, r0: h.r, step: 1}; proPaintAt(h); } break;
+    case 'del': PRO.pd = {kind: 'del', undone: false}; proDelAt(h); break;
+    case 'mute': PRO.pd = {kind: 'mute', undone: false, val: h.n ? !h.n.ce.m : true}; proMuteAt(h); break;
+    case 'slice': PRO.pd = {kind: 'slice', undone: false, cut: 0}; proSliceAt(o); break;
+    case 'zoom': proZoom(1.4, o.x); break;
+    case 'play': PRO.pd = {kind: 'scrub', row: -1}; proScrub(h); break;
+  }
+}
+function proPen(h, e) {
+  if (rollMode) { tapCell(h.r, h.c); return; }
+  if (h.n && h.edge) { proResizeStart(h, e); return; }
+  if (h.n) { if (selBox && !inSel(h.n.r, h.n.c) && !e.shiftKey) clearSel(); if (sel && !(sel.r === h.n.r && sel.c === h.n.c) && !e.shiftKey) select(null); pickUp(h.n.ce); audition(h.n.ce); proMoveStart(h, e); return; }
+  if (selBox && !$('selBar').classList.contains('off')) {
+    const h0 = clipSel ? clipSel.length : 1, w0 = clipSel ? clipSel[0].length : 1;
+    setSel({r: h.r, c: h.c}, {r: Math.min(P().rows.length - 1, h.r + h0 - 1), c: Math.min(P().ch - 1, h.c + w0 - 1)}); pasteSpot = true; updSel();
+    flTag(clipSel ? 'PASTE GOES HERE' : 'EMPTY BOX', 900); return; }
+  if (selBox) clearSel(); if (sel) select(null);
+  if (isLocked(h.c)) { toast(`${proName(h.c)} is locked (open it: 🔒 LOCK)`); }
+  const p = P(); pushUndo(); const ce = proVoice(h.r, h.c); p.rows[h.r][h.c] = ce;
+  if (freeSnap || e.altKey) { const fo = clamp(h.fy - h.r - .5, -.49, .49); if (Math.abs(fo) >= .03) ce.o = +fo.toFixed(3); }
+  spawnIn(h.r, h.c, 0); audition(ce); hitT.set(h.r * 32 + h.c, performance.now()); touched();
+  proMoveStart({r: h.r, c: h.c, n: {r: h.r, c: h.c, ce}}, e, true);
+}
+function proMoveStart(h, e, fresh) {
+  const p = P(), ar = h.n ? h.n.r : h.r, grp = !!selBox && inSel(ar, h.c);
+  const B = grp ? Object.assign({}, selBox) : {r0: ar, r1: ar, c0: h.c, c1: h.c}, list = grp ? selNotes().map(([r, c]) => [r, c]) : [[ar, h.c]];
+  PRO.pd = {kind: 'move', orig: clone(p.rows), B, list, picks: grp && selPick.size ? [...selPick] : null, grp, ar, anchorRow: h.r, ac: h.c, dr: 0, dc: 0, copy: (e.shiftKey || e.altKey) && !fresh, alt0: e.altKey,
+    undone: !!fresh, moved: false, x0: e.clientX, y0: e.clientY, shift0: e.shiftKey, mod0: e.metaKey || e.ctrlKey, ce: h.n && h.n.ce, fresh: !!fresh};
+  PRO.cv.style.cursor = 'move';
+}
+function proMoveTo(o, e) {
+  const d = PRO.pd, p = P(), c = proCell(o, true); if (!c) return;
+  if (!d.moved && Math.abs(e.clientX - d.x0) + Math.abs(e.clientY - d.y0) < 4) return;
+  let dr = c.r - d.anchorRow, dc = c.c - d.ac;
+  if (e.shiftKey && !d.shift0) dc = 0;                         // Shift after grabbing: time only (stays on its track)
+  if ((e.metaKey || e.ctrlKey) && !d.mod0) dr = 0;            // Cmd / Ctrl after grabbing: the time stays
+  const B = d.B; dr = clamp(dr, -B.r0, p.rows.length - 1 - B.r1); dc = clamp(dc, -B.c0, p.ch - 1 - B.c1);
+  const fr = (freeSnap || (e.altKey && !d.alt0)) && d.list.length === 1;
+  if (d.moved && dr === d.dr && dc === d.dc && !fr) return; if (!d.moved && !dr && !dc && !fr) return;
+  dirty(d); d.moved = true; d.dr = dr; d.dc = dc; p.rows = placeList(d.orig, d.list, dr, dc, d.copy);
+  if (d.list.length === 1) { const tr = p.rows[d.list[0][0] + dr], tc = tr && tr[d.list[0][1] + dc];
+    if (tc) { if (fr) { const fo = clamp(o.fy - c.r - .5, -.49, .49); if (Math.abs(fo) >= .03) tc.o = +fo.toFixed(3); else delete tc.o; } else if (dr || dc) delete tc.o; } }
+  if (d.grp) { if (d.picks) setPicks(shiftKeys(d.picks, dr, dc)); else { selBox = {r0: B.r0 + dr, r1: B.r1 + dr, c0: B.c0 + dc, c1: B.c1 + dc}; updSel(); } }
+  if (!d.grp) audThrottled(p.rows[B.r0 + dr][B.c0 + dc]);
+}
+function proResizeStart(h, e) {
+  const grp = !!selBox && inSel(h.n.r, h.n.c);
+  const notes = grp ? selNotes().map(([r, c, ce]) => [r, c, noteLen(ce)]) : [[h.n.r, h.n.c, noteLen(h.n.ce)]];
+  PRO.pd = {kind: 'resize', notes, a: h.n, base: noteLen(h.n.ce), delta: null, undone: false, alt0: e.altKey}; PRO.cv.style.cursor = 'ew-resize'; pickUp(h.n.ce);
+}
+function proResizeTo(o, e) {
+  const d = PRO.pd, q = e.altKey && !d.alt0 ? .25 : 1, rf = proRFofT(Math.max(0, o.T));
+  const len = Math.max(q, Math.min(MAXL, Math.round((rf - d.a.r) / q) * q)), delta = len - d.base;
+  if (delta === d.delta) return; d.delta = delta; dirty(d);
+  d.notes.forEach(([r, c, l0]) => { const ce = P().rows[r][c]; if (ce) ce.l = Math.max(q, Math.min(MAXL, l0 + delta)); });
+  lastLen = len; flTag(`LENGTH ${fmtLen(len)}`);
+}
+function proPaintAt(h) { const d = PRO.pd; if (!h || h.n || (h.r - d.r0) % d.step) return; dirty(d); const p = P(), ce = proVoice(h.r, h.c); p.rows[h.r][h.c] = ce; spawnIn(h.r, h.c, 0); audThrottled(ce); touched(); }
+function proDelAt(h) { if (!h || !h.n) return; const {r, c, ce} = h.n; dirty(PRO.pd); spawnOut(r, c, ce); P().rows[r][c] = null; if (sel && sel.r === r && sel.c === c) select(null); touched(); }
+function proMuteAt(h) { const d = PRO.pd; if (!h || !h.n || !!h.n.ce.m === d.val) return; dirty(d); if (d.val) h.n.ce.m = true; else delete h.n.ce.m; touched(); }
+function proSliceAt(o) {
+  if (!o.cIn || o.T < 0) return; const b = Math.round(o.fy), p = P(), c = o.c, n = noteAt(Math.max(0, b - 1), c);
+  if (!n || !(n.ce.l > 0) || b <= n.r || b >= n.r + n.ce.l || b >= p.rows.length || p.rows[b][c]) {
+    if (!PRO.pd.warned && o.n && !(o.n.ce.l > 0)) { PRO.pd.warned = true; toast('SLICE cuts long notes. Drag a note\'s right edge to make it longer first.'); } return; }
+  dirty(PRO.pd); const end = n.r + n.ce.l; n.ce.l = b - n.r; p.rows[b][c] = Object.assign(cloneCell(n.ce), {l: end - b}); PRO.pd.cut++; touched();
+}
+function proScrub(h) { const d = PRO.pd; if (!h || h.r === d.row) return; d.row = h.r; const now = performance.now();
+  (P().rows[h.r] || []).forEach((ce, c) => { if (ce && !ce.m) { audition(ce); hitT.set(h.r * 32 + c, now); chLit[c] = {t: now, i: ce.i}; } }); }
+function proVelTargets(o) {                                    // the notes under x in the velocity lane
+  const p = P(), out = [], sel0 = selBox ? selNotes() : null, set = sel0 ? new Set(sel0.map(([r, c]) => pkey(r, c))) : null;
+  p.rows.forEach((row, r) => row.forEach((ce, c) => { if (!ce) return; if (set ? !set.has(pkey(r, c)) : c !== PRO.focus) return;
+    const x = proX(proTofRF(r + (ce.o || 0))); if (Math.abs(x - o.x) <= Math.max(4, Math.min(10, PRO.sw * .45))) out.push(ce); }));
+  return out;
+}
+function proVelAt(o) {
+  const top = proBot() + 16, bot = PRO.H - PRO_SB - 6, v = clamp(Math.round((bot - o.y) / Math.max(1, bot - top) * 99 + 1), 1, 100);
+  const L = proVelTargets(o); if (!L.length) return; if (L.every(ce => ce.v === v)) return; dirty(PRO.pd); L.forEach(ce => { ce.v = v; }); flTag(`VEL ${v}`, 700); touched();
+  if (sel && !sheet.classList.contains('off')) openSheet();
+}
+function proVol(o) { const d = PRO.pd, R = d.R, v = clamp(Math.round((o.x - R.x) / R.w * 150), 0, 150); undoPoint(); const a = chArr('cv'); a[d.c] = v / 100; flTag(`${proName(d.c)} ${v}%`, 700); save(); if (chPanelOpen()) renderCh(); }
+function proDrag(e) {
+  const d = PRO.pd, o = proHit(e.clientX, e.clientY);
+  switch (d.kind) {
+    case 'sb': PRO.sx = d.sx0 + (o.x - d.x0) / Math.max(1, d.gw - d.tw) * (d.tot - d.gw); proClamp(); break;
+    case 'ruler': { if (Math.abs(o.x - d.x0) > 4) d.moved = true; if (d.moved) { const b = clamp(Math.floor(proRFofT(Math.max(0, o.T))), 0, P().rows.length - 1); P().loop = {on: true, a: Math.min(d.a, b), b: Math.max(d.a, b)}; updLoop(); } break; }
+    case 'vel': proVelAt(o); break;
+    case 'cvol': proVol(o); break;
+    case 'box': { if (Math.abs(e.clientX - d.x0) + Math.abs(e.clientY - d.y0) > 6) d.moved = true; d.b = proCell(o, true); setSel(d.a, d.b); break; }
+    case 'tap': if (Math.abs(e.clientX - d.x0) + Math.abs(e.clientY - d.y0) > 8) d.moved = true; if (d.moved) { PRO.sx = d.sx0 - (e.clientX - d.x0); PRO.sy = d.sy0 - (e.clientY - d.y0); proClamp(); } break;
+    case 'move': proMoveTo(o, e); break;
+    case 'resize': proResizeTo(o, e); break;
+    case 'paint': proPaintAt(o.h); break;
+    case 'del': proDelAt(o.h); break;
+    case 'mute': proMuteAt(o.h); break;
+    case 'slice': proSliceAt(o); break;
+    case 'scrub': proScrub(o.h); break;
+  }
+}
+function proUp(e) {
+  const d = PRO.pd; PRO.pd = null; flTag(''); PRO.cv.style.cursor = TOOLCUR[tool]; userUntil = performance.now() + 1500; if (!d) return;
+  if (d.kind === 'move') {
+    if (d.moved) { touched(); if (!d.grp) { sel = {r: d.B.r0 + d.dr, c: d.B.c0 + d.dc}; undoArmed = true; } }
+    else if (d.shift0 && !d.fresh && d.ce) togglePick(d.ar, d.ac);
+    else if (!d.grp && !d.fresh && d.ce) { sel = {r: d.ar, c: d.ac}; undoArmed = true; }
+  } else if (d.kind === 'resize' && d.undone) touched();
+  else if (d.kind === 'slice' && d.cut) toast(`Sliced ${d.cut} note${d.cut === 1 ? '' : 's'}`);
+  else if (d.kind === 'box' && d.add) { const keys = new Set(d.add); if (selBox) blockCells(P().rows, selBox).forEach(([r, c]) => keys.add(pkey(r, c))); setPicks([...keys]); }
+  else if (d.kind === 'tap' && !d.moved) { const h = d.h; if (h.n) tapCell(h.n.r, h.n.c);
+    else { const p = P(); pushUndo(); const ce = proVoice(h.r, h.c); p.rows[h.r][h.c] = ce; spawnIn(h.r, h.c, 0); select(h.r, h.c); audition(ce); touched(); } }
+  else if (d.kind === 'ruler') {
+    if (d.moved) { save(); toast(`Loop ${lbl(P().loop.a)} to ${lbl(P().loop.b)} · right-click the ruler removes it`); }
+    else { const row = clamp(d.a, 0, P().rows.length - 1);
+      if (playing) { if (HOST) hostSend('bs_seek', {step: row}); else { pstep = row; nextT = ac.currentTime + .03; vq.length = 0; } userUntil = 0; }
+      else setCue(row); }
+  }
+}
+function proDbl(e) {
+  const o = proHit(e.clientX, e.clientY);
+  if (o.zone === 'ruler') { proFit(); return; }
+  if (o.zone === 'head' && o.cIn) { const H = proHeadParts(o.c); if (!proIn(o, H.bm) && !proIn(o, H.bs)) setTimeout(() => proRename(o.c), 0); return; }
+  if (o.zone === 'grid' && o.h && o.h.n) { select(o.h.n.r, o.h.n.c); pickUp(o.h.n.ce); }
+}
+function proHover(e) {
+  if (e.pointerType !== 'mouse') return; const o = proHit(e.clientX, e.clientY); let cur = TOOLCUR[tool];
+  if (o.zone === 'grid' && o.h && (tool === 'pen' || tool === 'select')) { if (o.h.n && o.h.edge) cur = 'ew-resize'; else if ((o.h.n && tool === 'pen') || hitSel(o.h)) cur = 'move'; }
+  else if (o.zone === 'ruler') cur = 'text'; else if (o.zone === 'head' || o.zone === 'sb') cur = 'pointer'; else if (o.zone === 'vel') cur = 'ns-resize'; else if (o.zone !== 'grid') cur = 'default';
+  if ((e.metaKey || e.ctrlKey) && o.zone === 'grid') cur = 'crosshair';
+  PRO.hov = o.zone === 'head' && o.cIn ? o.c : null;
+  if (PRO.cv.style.cursor !== cur) PRO.cv.style.cursor = cur;
+}
+/* ---- renaming ---- */
+function proRename(c) {
+  const H = proHeadParts(c), nm = $('proName'); PRO.nameC = c;
+  nm.style.left = H.name.x + 'px'; nm.style.top = Math.max(PRO_RH, H.y + 4) + 'px'; nm.style.width = Math.max(60, H.name.w) + 'px';
+  nm.value = CHN[c] || proAutoName(c); nm.hidden = false; nm.focus(); nm.select();
+}
+function proNameDone(ok) {
+  const nm = $('proName'); if (nm.hidden) return; nm.hidden = true; const c = PRO.nameC; if (c == null) return; PRO.nameC = null;
+  if (!ok) return; const v = nm.value.trim().slice(0, 24); const was = CHN[c] || '';
+  if (v.toUpperCase() === proAutoName(c) && !was) return;
+  CHN[c] = v ? v.toUpperCase() : ''; save(); toast(v ? `Track ${c + 1}: ${CHN[c]}` : `Track ${c + 1}: back to its own name`);
+}
+/* ---- drawing ---- */
+const PROC = {bg: '#15161b', lane: '#1b1d23', laneAlt: '#1e2027', laneOff: '#141519', bar: 'rgba(255,255,255,.17)', beat: 'rgba(255,255,255,.075)', step: 'rgba(255,255,255,.032)',
+  barShade: 'rgba(255,255,255,.018)', head: '#202229', headHi: '#262934', headTxt: '#eceef4', headDim: '#8b90a0', ruler: '#1a1b21', rulerTxt: '#b9bdc9', accent: '#7c5cff', accent2: '#00ff88',
+  loop: 'rgba(0,255,136,.85)', loopOff: 'rgba(160,165,180,.55)', play: '#ffffff', sel: '#b9a6ff', cue: '#fbbf24'};
+function proRR(g, x, y, w, h, r) { r = Math.max(0, Math.min(r, w / 2, h / 2)); rr(g, x, y, w, h, r); }
+function drawPro(now) {
+  if (!PRO) return; proClamp(); const g = PRO.g, W = PRO.W, H = PRO.H, p = P(), n = p.rows.length, tm = tmap(p), NW = proNW(), TH = proTH(), C = PROC;
+  const top = proTop(), bot = proBot(), VH = proVH(), ch = p.ch, tot = tm.t[n] || n;
+  // follow the song while it plays (a page at a time, like Ableton's follow)
+  let pos = -1;
+  if (playing && playStep >= 0) {
+    if (HOST) pos = playStep + clamp(hostPos.frac, 0, 1);
+    else if (ac) pos = playStep + clamp((ac.currentTime - playStepT) / (stepDur() * (tm.d[playStep] || 1)), 0, 1);
+    const px = proX(proTofRF(pos)), gw = W - NW;
+    if (now > userUntil && !PRO.pd && (px > NW + gw * .88 || px < NW)) { PRO.sx = proTofRF(pos) * PRO.sw - gw * .08; proClamp(); }
+  }
+  g.clearRect(0, 0, W, H); g.fillStyle = C.bg; g.fillRect(0, 0, W, H);
+  const T0 = Math.max(0, proT(NW)), T1 = Math.min(tot, proT(W));
+  const r0 = clamp(Math.floor(proRFofT(T0)) - 1, 0, Math.max(0, n - 1)), r1 = clamp(Math.ceil(proRFofT(T1)) + 1, 0, Math.max(0, n - 1));
+  const c0 = clamp(Math.floor(PRO.sy / TH), 0, Math.max(0, ch - 1)), c1 = clamp(Math.ceil((PRO.sy + bot - top) / TH), 0, Math.max(0, ch - 1));
+  const xEnd = proX(tot);
+  // ---- lanes
+  g.save(); g.beginPath(); g.rect(NW, top, W - NW, bot - top); g.clip();
+  for (let c = c0; c <= c1; c++) { const y = proY(c), on = chOn(p, c);
+    g.fillStyle = !on ? C.laneOff : c % 2 ? C.laneAlt : C.lane; g.fillRect(NW, y, W - NW, TH);
+    if (isLocked(c)) { g.save(); g.beginPath(); g.rect(NW, y, W - NW, TH); g.clip(); g.strokeStyle = 'rgba(251,191,36,.06)'; g.lineWidth = 6; for (let x = NW - TH - ((PRO.sx) % 16); x < W; x += 16) { g.beginPath(); g.moveTo(x, y + TH); g.lineTo(x + TH, y); g.stroke(); } g.restore(); }
+    if (c === PRO.focus) { g.fillStyle = 'rgba(124,92,255,.05)'; g.fillRect(NW, y, W - NW, TH); }
+    g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(NW, y + TH - 1, W - NW, 1); }
+  // bar shading, every other bar (like Ableton)
+  const bars = Math.ceil(tot / 16);
+  for (let b = 0; b < bars; b++) if (b % 2) { const xa = proX(b * 16), xb = proX(Math.min(tot, b * 16 + 16)); if (xb < NW || xa > W) continue; g.fillStyle = C.barShade; g.fillRect(xa, top, xb - xa, bot - top); }
+  // the grid lines (every step / beat / bar; tuplet beats tinted)
+  for (let r = r0; r <= r1 + 1 && r <= n; r++) {
+    const T = tm.t[r], x = Math.round(proX(T)) + .5, s = T % 16, isBar = s < 1e-6 || Math.abs(s - 16) < 1e-6, isBeat = Math.abs(s / 4 - Math.round(s / 4)) < 1e-6;
+    if (x < NW - 1 || x > W + 1) continue; const k = r < n ? Math.round(4 / tm.d[r]) : 4;
+    if (!isBar && !isBeat && (tm.d[r] || 1) * PRO.sw < 5) continue;
+    if (r < n && k !== 4 && isBeat) { const xb = proX(T + 4); g.fillStyle = `rgba(${GTINT[k] || '156,163,175'},.05)`; g.fillRect(x, top, xb - x, bot - top); }
+    g.fillStyle = isBar ? C.bar : isBeat ? C.beat : C.step; g.fillRect(x - .5, top, isBar ? 1.5 : 1, bot - top);
+  }
+  if (xEnd < W) { g.fillStyle = 'rgba(0,0,0,.42)'; g.fillRect(Math.max(NW, xEnd), top, W - Math.max(NW, xEnd), bot - top); g.fillStyle = 'rgba(255,255,255,.28)'; g.fillRect(xEnd, top, 1.5, bot - top); }
+  // loop region
+  const L = p.loop; if (L) { const xa = proX(proTofRF(L.a)), xb = proX(proTofRF(L.b + 1)); g.fillStyle = L.on ? 'rgba(0,255,136,.045)' : 'rgba(160,165,180,.03)'; g.fillRect(xa, top, xb - xa, bot - top); }
+  // ---- notes
+  const minW = proMinW();
+  for (let c = c0; c <= c1; c++) { const y = proY(c), dim = !chOn(p, c);
+    for (let r = Math.max(0, r0 - MAXL); r <= r1; r++) { const ce = p.rows[r] && p.rows[r][c]; if (!ce) continue;
+      const len = noteLen(ce), xa = proX(proTofRF(r + (ce.o || 0))), xb = Math.max(xa + minW, proX(proTofRF(r + (ce.o || 0) + len)) - 1);
+      if (xb < NW || xa > W) continue;
+      const ht = hitT.get(r * 32 + c), lit = ht ? Math.max(0, 1 - (now - ht) / 420) : 0, picked = isPicked(r, c) || (sel && sel.r === r && sel.c === c) || (!!selBox && !selPick.size && inSel(r, c));
+      proNote(g, xa, y + 4, xb - xa, TH - 8, ce, lit, picked, dim);
+    } }
+  // dissolving hits
+  for (const f of outFx) { const k = (now - f.t0) / 650; if (k < 0 || k >= 1 || f.c < c0 || f.c > c1) continue; const ins = INST[f.i], xa = proX(proTofRF(f.r)), y = proY(f.c);
+    g.save(); g.globalAlpha = (1 - k) * .8; g.fillStyle = `rgba(${ins.rgb},.6)`; proRR(g, xa - k * 6, y + 4 + k * 4, Math.max(minW, (tm.d[f.r] || 1) * PRO.sw) + k * 12, TH - 8 - k * 8, 4); g.fill(); g.restore(); }
+  // selection box
+  if (selBox && !selPick.size) { const S = selBox, xa = proX(proTofRF(S.r0)), xb = proX(proTofRF(S.r1 + 1)), ya = proY(S.c0), yb = proY(S.c1 + 1);
+    g.fillStyle = 'rgba(185,166,255,.10)'; g.fillRect(xa, ya, xb - xa, yb - ya); g.save(); g.strokeStyle = C.sel; g.lineWidth = 1.2; g.setLineDash([5, 4]); g.lineDashOffset = -now / 50; g.strokeRect(xa + .5, ya + .5, xb - xa - 1, yb - ya - 1); g.restore(); }
+  // cue + playhead
+  if (!playing && CUE >= 0 && CUE < n) { const x = Math.round(proX(proTofRF(CUE))) + .5; g.fillStyle = C.cue; g.globalAlpha = .7; g.fillRect(x - .5, top, 1, bot - top); g.globalAlpha = 1; }
+  if (pos >= 0) { const x = Math.round(proX(proTofRF(pos))) + .5; g.save(); g.fillStyle = C.play; g.shadowColor = 'rgba(255,255,255,.6)'; g.shadowBlur = 6; g.fillRect(x - .5, top, 1.4, bot - top); g.restore(); }
+  // empty-state hint
+  if (!p.rows.some(r => r.some(Boolean)) && W - NW > 260) { g.font = `500 13px ${PRO_UI}`; g.fillStyle = 'rgba(236,238,244,.32)'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText('Click a track to add hits · double-click a track name to rename it', NW + (W - NW) / 2, top + Math.min(bot - top, ch * TH) / 2); }
+  g.restore();
+  // ---- "+ ADD TRACK" under the last track
+  { const y = proY(ch); if (y < bot - 18 && ch < MAXCH) { g.save(); g.beginPath(); g.rect(0, top, NW, bot - top); g.clip(); g.font = `600 11.5px ${PRO_UI}`; g.textBaseline = 'middle'; g.textAlign = 'left';
+    g.fillStyle = 'rgba(185,190,205,.55)'; g.fillText('＋  ADD TRACK', 14, y + 14); g.restore(); } }
+  // ---- track headers
+  g.save(); g.beginPath(); g.rect(0, top, NW, bot - top); g.clip();
+  const chEd = new Set(chPanelOpen() && chOpen >= 0 ? chList() : []);
+  for (let c = c0; c <= c1; c++) proHead(g, c, now, chEd.has(c));
+  g.restore();
+  g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(NW - 1, top, 1, bot - top); { const sg = g.createLinearGradient(NW, 0, NW + 10, 0); sg.addColorStop(0, 'rgba(0,0,0,.35)'); sg.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = sg; g.fillRect(NW, top, 10, bot - top); }
+  // ---- ruler
+  g.fillStyle = C.ruler; g.fillRect(0, 0, W, PRO_RH); g.fillStyle = 'rgba(0,0,0,.6)'; g.fillRect(0, PRO_RH - 1, W, 1);
+  g.save(); g.beginPath(); g.rect(NW, 0, W - NW, PRO_RH); g.clip();
+  if (L) { const xa = proX(proTofRF(L.a)), xb = proX(proTofRF(L.b + 1)); g.fillStyle = L.on ? C.loop : C.loopOff; proRR(g, xa, 3, xb - xa, 7, 2); g.fill();
+    g.fillStyle = 'rgba(0,0,0,.7)'; g.font = `700 8.5px ${PRO_UI}`; g.textAlign = 'left'; g.textBaseline = 'middle'; if (xb - xa > 40) g.fillText(L.on ? 'LOOP' : 'LOOP OFF', xa + 5, 6.5); }
+  const bw = 16 * PRO.sw, beatLbl = bw >= 150, stepT = bw >= 420;
+  for (let T = 0; T <= tot + 1e-6; T += stepT ? 1 : beatLbl ? 4 : 16) { const x = Math.round(proX(T)) + .5; if (x < NW - 30 || x > W + 30) continue;
+    const s = T % 16, isBar = s < 1e-6;
+    if (isBar) { if (bw < 26 && Math.round(T / 16) % (bw < 13 ? 8 : 4)) { g.fillStyle = 'rgba(255,255,255,.25)'; g.fillRect(x - .5, PRO_RH - 6, 1, 5); continue; }
+      g.fillStyle = 'rgba(255,255,255,.45)'; g.fillRect(x - .5, 12, 1, PRO_RH - 12); g.font = `600 11.5px ${PRO_UI}`; g.fillStyle = C.rulerTxt; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText(String(Math.round(T / 16) + 1), x + 4, 19); }
+    else if (s % 4 < 1e-6) { g.fillStyle = 'rgba(255,255,255,.28)'; g.fillRect(x - .5, PRO_RH - 9, 1, 8); if (beatLbl) { g.font = `500 9.5px ${PRO_UI}`; g.fillStyle = 'rgba(185,189,201,.6)'; g.fillText(`${Math.floor(T / 16) + 1}.${s / 4 + 1}`, x + 3, 20); } }
+    else { g.fillStyle = 'rgba(255,255,255,.14)'; g.fillRect(x - .5, PRO_RH - 5, 1, 4); }
+  }
+  if (!playing && CUE >= 0 && CUE < n) { const x = proX(proTofRF(CUE)); g.fillStyle = C.cue; g.beginPath(); g.moveTo(x - 5, PRO_RH - 9); g.lineTo(x + 5, PRO_RH - 9); g.lineTo(x, PRO_RH - 2); g.fill(); }
+  if (pos >= 0) { const x = proX(proTofRF(pos)); g.fillStyle = C.play; g.beginPath(); g.moveTo(x - 6, PRO_RH - 10); g.lineTo(x + 6, PRO_RH - 10); g.lineTo(x, PRO_RH - 1); g.fill(); }
+  g.restore();
+  // corner
+  g.fillStyle = '#1c1d23'; g.fillRect(0, 0, NW, PRO_RH); g.fillStyle = 'rgba(0,0,0,.6)'; g.fillRect(NW - 1, 0, 1, PRO_RH); g.fillRect(0, PRO_RH - 1, NW, 1);
+  g.font = `700 10.5px ${PRO_UI}`; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillStyle = C.headDim;
+  g.fillText(`${ch} TRACK${ch === 1 ? '' : 'S'} · PAT ${patName(cur)}`, 12, PRO_RH / 2);
+  { const bt = barTxt(p.bars) + (p.bars === 1 ? ' BAR' : ' BARS'); g.textAlign = 'right'; g.fillStyle = 'rgba(139,144,160,.7)'; g.fillText(bt, NW - 10, PRO_RH / 2); }
+  // ---- velocity lane
+  if (VH) { const y0 = bot, fc = clamp(PRO.focus, 0, ch - 1);
+    g.fillStyle = '#121317'; g.fillRect(0, y0, W, VH); g.fillStyle = 'rgba(0,0,0,.7)'; g.fillRect(0, y0, W, 1); g.fillStyle = 'rgba(255,255,255,.05)'; g.fillRect(0, y0 + 1, W, 1);
+    g.fillStyle = '#18191f'; g.fillRect(0, y0 + 2, NW - 1, VH - 2); g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(NW - 1, y0, 1, VH);
+    g.font = `700 10px ${PRO_UI}`; g.textAlign = 'left'; g.textBaseline = 'top'; g.fillStyle = C.headDim; g.fillText('VELOCITY', 12, y0 + 10);
+    g.font = `600 11.5px ${PRO_UI}`; const vc = proColor(fc); g.fillStyle = selBox ? C.sel : vc ? vc.c : C.headTxt; g.fillText(selBox ? 'SELECTED NOTES' : proName(fc), 12, y0 + 26, NW - 20);
+    g.font = `500 9.5px ${PRO_UI}`; g.fillStyle = 'rgba(139,144,160,.6)'; if (NW > 150) g.fillText('drag to draw · Alt+wheel: selection', 12, y0 + 44, NW - 20);
+    const vt = y0 + 16, vb = PRO.H - PRO_SB - 6;
+    g.save(); g.beginPath(); g.rect(NW, y0 + 2, W - NW, VH - 2); g.clip();
+    [.25, .5, .75, 1].forEach(f => { g.fillStyle = f === 1 ? 'rgba(255,255,255,.07)' : 'rgba(255,255,255,.035)'; g.fillRect(NW, Math.round(vb - (vb - vt) * f) + .5, W - NW, 1); });
+    const set = selBox ? new Set(selNotes().map(([r, c]) => pkey(r, c))) : null;
+    for (let r = Math.max(0, r0 - 1); r <= r1; r++) { const row = p.rows[r]; if (!row) continue;
+      for (let c = 0; c < ch; c++) { const ce = row[c]; if (!ce) continue; const mine = set ? set.has(pkey(r, c)) : c === fc;
+        if (!mine && set) continue; if (!mine && !set) continue;
+        const x = Math.round(proX(proTofRF(r + (ce.o || 0)))) + .5, hgt = (vb - vt) * ce.v / 100, ins = INST[ce.i];
+        g.fillStyle = ce.m ? 'rgba(150,150,160,.5)' : ins.c; g.globalAlpha = .9; g.fillRect(x - .5, vb - hgt, 1.6, hgt);
+        g.beginPath(); g.arc(x + .3, vb - hgt, 3.4, 0, TAU); g.fill(); g.globalAlpha = 1; } }
+    g.restore(); }
+  // ---- scrollbar
+  { const y = H - PRO_SB, gw = W - NW, totW = tot * PRO.sw + 40; g.fillStyle = '#111216'; g.fillRect(0, y, W, PRO_SB);
+    if (totW > gw) { const tw = Math.max(30, gw * gw / totW), tx = NW + (gw - tw) * (PRO.sx / Math.max(1, totW - gw)); g.fillStyle = PRO.pd && PRO.pd.kind === 'sb' ? 'rgba(185,166,255,.7)' : 'rgba(255,255,255,.22)'; proRR(g, tx + 1, y + 3, tw - 2, PRO_SB - 6, 3); g.fill(); } }
+}
+function proHead(g, c, now, edited) {
+  const p = P(), H = proHeadParts(c), y = H.y, TH = H.TH, NW = proNW(), C = PROC, ins = proColor(c), on = chOn(p, c), lk = isLocked(c), focus = c === PRO.focus;
+  g.fillStyle = edited ? '#2b2840' : focus ? C.headHi : C.head; g.fillRect(0, y, NW - 1, TH);
+  g.fillStyle = 'rgba(255,255,255,.04)'; g.fillRect(0, y, NW - 1, 1); g.fillStyle = 'rgba(0,0,0,.45)'; g.fillRect(0, y + TH - 1, NW - 1, 1);
+  g.fillStyle = ins ? ins.c : '#555a68'; g.globalAlpha = on ? 1 : .35; g.fillRect(0, y, 4, TH - 1); g.globalAlpha = 1;
+  const Lt = chLit[c], lt = Lt ? Math.max(0, 1 - (now - Lt.t) / 300) : 0;
+  if (lt > 0) { g.save(); g.globalAlpha = lt * .55; g.fillStyle = INST[Lt.i].c; g.fillRect(4, y, 3, TH - 1); g.restore(); }
+  // name (+ number)
+  const named = !!CHN[c], name = proName(c), small = NW < 200;
+  g.textAlign = 'left'; g.textBaseline = 'middle';
+  const ny = TH >= 40 ? y + 15 : y + TH / 2;
+  g.font = `600 9.5px ${PRO_UI}`; g.fillStyle = 'rgba(139,144,160,.75)'; if (!small) g.fillText(String(c + 1).padStart(2, '0'), 12, ny);
+  const nx = small ? 12 : 31; g.font = `${named ? 700 : 600} 12.5px ${PRO_UI}`; g.fillStyle = !on ? C.headDim : named ? C.headTxt : 'rgba(236,238,244,.82)';
+  g.fillText((lk ? '🔒 ' : '') + name, nx, ny, H.bm.x - nx - 6);
+  // second line: the sound
+  if (TH >= 48) { const d = proDom(c); let s = d ? sndName(d.i, d.s) : 'empty · draws ' + INST[(proNameInst(CHN[c]) >= 0 ? proNameInst(CHN[c]) : selInst)].name.toLowerCase();
+    let hits = 0; p.rows.forEach(r => { if (r[c]) hits++; }); if (hits) s += ` · ${hits}`;
+    if (PRO.hov === c && NW >= 200 && !PRO.pd) { s = 'double-click: rename · right-click: more'; g.fillStyle = 'rgba(185,166,255,.85)'; } else g.fillStyle = 'rgba(139,144,160,.85)';
+    g.font = `500 10px ${PRO_UI}`; g.fillText(s, nx, y + 30, H.bm.x - nx - 6); }
+  // M / S
+  const btn = (R, label, onC, active) => { g.fillStyle = active ? onC : 'rgba(255,255,255,.06)'; proRR(g, R.x, R.y, R.w, R.h, 3); g.fill(); g.strokeStyle = active ? 'rgba(0,0,0,.3)' : 'rgba(255,255,255,.12)'; g.lineWidth = 1; proRR(g, R.x + .5, R.y + .5, R.w - 1, R.h - 1, 3); g.stroke();
+    g.font = `700 10px ${PRO_UI}`; g.textAlign = 'center'; g.fillStyle = active ? '#111' : 'rgba(220,223,232,.75)'; g.fillText(label, R.x + R.w / 2, R.y + R.h / 2 + .5); g.textAlign = 'left'; };
+  btn(H.bm, 'M', '#ffb547', !!(p.cm && p.cm[c])); btn(H.bs, 'S', '#4fb3ff', !!(p.cs && p.cs[c]));
+  // volume (drag) + level flash
+  if (H.vol) { const v = chv(p, c), R = H.vol; g.fillStyle = 'rgba(0,0,0,.45)'; proRR(g, R.x, R.y, R.w, R.h, 2.5); g.fill();
+    const f = clamp(v / 1.5, 0, 1), col = ins ? ins.rgb : '185,166,255'; const gr = g.createLinearGradient(R.x, 0, R.x + R.w, 0); gr.addColorStop(0, `rgba(${col},.55)`); gr.addColorStop(1, `rgba(${col},${.75 + .25 * lt})`);
+    g.fillStyle = gr; proRR(g, R.x, R.y, Math.max(3, R.w * f), R.h, 2.5); g.fill();
+    g.fillStyle = 'rgba(255,255,255,.35)'; g.fillRect(R.x + R.w * (1 / 1.5), R.y - 1, 1, R.h + 2);
+    if (NW >= 200) { g.font = `500 9px ${PRO_UI}`; g.fillStyle = 'rgba(139,144,160,.8)'; g.textAlign = 'right'; g.fillText(Math.round(v * 100) + '%', NW - 8, R.y + 2.5); g.textAlign = 'left'; } }
+}
+function proNote(g, x, y, w, h, ce, lit, picked, dim) {
+  const ins = INST[ce.i], muted = !!ce.m, f = ce.v / 100, r = Math.min(4, h / 3, w / 3);
+  g.save(); if (dim) g.globalAlpha = .4;
+  if (lit > 0) { g.shadowColor = ins.c; g.shadowBlur = 14 * lit; }
+  const gr = g.createLinearGradient(0, y, 0, y + h);
+  if (muted) { gr.addColorStop(0, 'rgba(120,124,138,.28)'); gr.addColorStop(1, 'rgba(90,94,108,.22)'); }
+  else { const a = .42 + .5 * f; gr.addColorStop(0, `rgba(${ins.rgb},${Math.min(1, a + .12)})`); gr.addColorStop(1, `rgba(${ins.rgb},${a * .78})`); }
+  g.fillStyle = gr; proRR(g, x, y, w, h, r); g.fill(); g.shadowBlur = 0;
+  if (lit > 0) { g.fillStyle = `rgba(255,255,255,${.45 * lit})`; proRR(g, x, y, w, h, r); g.fill(); }
+  g.lineWidth = picked ? 1.6 : 1; g.strokeStyle = picked ? '#ffffff' : muted ? 'rgba(170,175,190,.55)' : 'rgba(0,0,0,.45)'; if (muted && !picked) g.setLineDash([3, 2]);
+  proRR(g, x + .5, y + .5, w - 1, h - 1, r); g.stroke(); g.setLineDash([]);
+  if (!muted) { g.fillStyle = 'rgba(255,255,255,.28)'; g.fillRect(x + r, y + 1, Math.max(0, w - 2 * r), 1); }
+  // velocity: a bar along the bottom
+  if (h >= 16 && w >= 8) { g.fillStyle = muted ? 'rgba(200,200,210,.3)' : 'rgba(0,0,0,.35)'; g.fillRect(x + 2, y + h - 4, w - 4, 2); g.fillStyle = muted ? 'rgba(220,220,230,.5)' : 'rgba(255,255,255,.75)'; g.fillRect(x + 2, y + h - 4, Math.max(1, (w - 4) * f), 2); }
+  if (w >= 28 && h >= 18) { g.font = `700 ${h >= 30 ? 10.5 : 9.5}px ${PRO_UI}`; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillStyle = muted ? 'rgba(220,222,230,.6)' : f > .7 && /^(#7cff4f|#fde68a|#f5f3ff|#00ff88|#fbbf24|#22d3ee)$/.test(ins.c) ? 'rgba(10,10,16,.85)' : 'rgba(255,255,255,.95)';
+    g.fillText(cellTag(ce), x + 5, y + (h >= 30 ? h / 2 - 3 : h / 2 - 1), w - 8); }
+  if (ce.fx && w >= 10) { g.fillStyle = '#ffffff'; g.globalAlpha = (dim ? .4 : 1) * .85; g.beginPath(); g.moveTo(x + w - 7, y + 1.5); g.lineTo(x + w - 1.5, y + 1.5); g.lineTo(x + w - 1.5, y + 7); g.fill(); g.globalAlpha = dim ? .4 : 1;
+    if (w >= 40 && h >= 30) { g.font = `600 8.5px ${PRO_UI}`; g.textAlign = 'right'; g.fillStyle = 'rgba(255,255,255,.8)'; g.fillText(FXS[ce.fx] || '', x + w - 4, y + h - 10); } }
+  if (ce.l > 0 && w >= 16 && h >= 14) { g.fillStyle = 'rgba(255,255,255,.55)'; g.fillRect(x + w - 3.5, y + h / 2 - 4, 1.5, 8); }
+  g.restore();
+}
+/* ---- switching ---- */
+function setProView(on, quiet) {
+  on = !!on; if (on) proInit(); PROV = on; document.body.classList.toggle('proview', on);
+  const b = $('viewBtn'); if (b) { b.classList.toggle('on', on); b.textContent = on ? '▤ STUDIO VIEW: ON' : '▤ STUDIO VIEW'; }
+  try { localStorage.setItem('gb_view', on ? 'studio' : 'tracker'); } catch { /* fine */ }
+  if (on) { proLayout(); if (!quiet) toast('STUDIO VIEW: one track per channel, time left to right · double-click a name to rename · same keys as FL'); }
+  else { layout(); if (!quiet) toast('TRACKER VIEW'); }
+}
+/* the keys that mean "time" and "channel" swap sides in this view */
+addEventListener('keydown', e => {
+  if (!PROV || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
+  const k = e.key, mod = e.metaKey || e.ctrlKey, sh = e.shiftKey, alt = e.altKey;
+  if (k === 'Tab' && !mod && !alt) return;
+  if (k === 'PageUp' || k === 'PageDown') { e.preventDefault(); e.stopImmediatePropagation(); proZoom(k === 'PageUp' ? 1.25 : 1 / 1.25); return; }
+  if (!/^Arrow/.test(k)) return;
+  if ((k === 'ArrowLeft' || k === 'ArrowRight') && (NUDGE.on || nHeld) && !mod && !alt && !sh) { e.preventDefault(); e.stopImmediatePropagation(); nudgeBy(k === 'ArrowLeft' ? -1 : 1); return; }
+  if ((k === 'ArrowUp' || k === 'ArrowDown') && (NUDGE.on || nHeld) && !mod && !alt && !sh) { e.preventDefault(); e.stopImmediatePropagation(); return; }
+  const AR = {ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1]}[k];
+  e.preventDefault(); e.stopImmediatePropagation();
+  if ((sh || alt || mod) && (selBox || sel)) { const big = mod && !sh && AR[0] ? SPB : 1; nudgeSel(AR[0] * big, AR[1]); return; }
+  if (AR[0]) { PRO.sx += AR[0] * PRO.sw * 4; proClamp(); userUntil = performance.now() + 1800; } else { PRO.focus = clamp(PRO.focus + AR[1], 0, P().ch - 1); }
+}, true);
+addEventListener('keydown', e => {                              // Tab: switch views (TRACKER <-> STUDIO)
+  if (e.key !== 'Tab' || e.metaKey || e.ctrlKey || e.altKey || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
+  e.preventDefault(); setProView(!PROV);
+});
+{ const _zb = zoomBy; zoomBy = function (f, cy) { if (PROV) { proZoom(f); return; } return _zb(f, cy); }; }
+$('viewBtn').onclick = () => setProView(!PROV);
+{ let v = null; try { v = localStorage.getItem('gb_view'); } catch { /* fine */ } if (v === 'studio') setTimeout(() => setProView(true, true), 0); }
 
 </script>
 

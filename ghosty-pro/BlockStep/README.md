@@ -58,3 +58,17 @@ All free to use in a commercial plugin; every library's license was checked befo
 - FM PIANO: FM Piano 2 (FreePats), CC0
 - HARPSICHORD: Versilian Community Sample Library (VCSL), CC0
 Notes are about one every minor third, trimmed and re-encoded as mp3 (`data/sounds/ps-*.mp3`); each key plays from the nearest one.
+
+## STUDIO VIEW (build 119, owner 2026-12-01)
+The ▤ STUDIO VIEW button at the left of the tool bar (or **Tab**) switches the grid to a DAW-style sequencer (like Ableton / FL / Logic):
+one **track** per channel running left to right, time across the top, a **velocity lane** underneath. Same pattern, same notes,
+same sound; only the layout changes. The view is a look (`gb_view`, like LINES): the plugin opens in whichever view was used last.
+- Track headers: name, sound, **M** (mute) / **S** (solo, Alt+click: only this one), a volume bar to drag. **Double-click a name to
+  rename it** (KICK, SNARE, HAT…); right-click a header for the channel window (pan, lock, select its notes). Names are saved with the
+  project (`chn`, in `xJson`) and show in the tracker's header too. **＋ ADD TRACK** under the last track.
+- Drawing on a track plays that track's own drum and sound (the nearest hit on it); an empty track named after a drum ("Snare") draws that drum.
+- Every FL tool letter and shortcut works (P B N D T C E Z Y, Cmd+C/V/X/B/D/A/Z/L/U/P, Delete, Space, PgUp/PgDn zoom, Alt+wheel
+  velocity, Cmd+wheel zoom). Here ← → is time and ↑ ↓ is the track: Shift/Alt+arrows move the selection, Cmd+←/→ by a bar; NUDGE uses ← →.
+- Notes: drag to move (Shift / Alt-drag copies, Alt = no snap), drag the right edge for length.
+- Ruler: click sets where PLAY starts (or jumps there while playing), drag draws the loop, right-click removes it, double-click fits the pattern.
+- Code: the end of the page's script (`STUDIO VIEW`: `setProView`, `drawPro`, `proDown`…) draws on `<canvas id="proCv">` in `#proWrap`.
