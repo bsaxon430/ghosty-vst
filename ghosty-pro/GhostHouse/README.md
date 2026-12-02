@@ -47,3 +47,6 @@ same sound; only the layout changes. The view is a look (`gb_view`, like LINES):
 
 ## CRAZY MODE (owner 2026-12-01)
 ☢ CRAZY (next to GENERATE) is a switch, remembered (`gb_crazy`). Off = every generator exactly as before. On = after GENERATE / VAR / BREAKS / MORE BREAKS / SONG / MAKE ME A TRACK (Ghost House: its house engine) a seeded pass (`crazyApply`) uses everything in the banks GENERATE uses: FX / vocals / laughs at phrase ends, vocal chops, a loop under a phrase now and then, reverse suck-ins, crashes on big downbeats, and some hats / percs / ghost notes turned into sounds from any other drum. Kick and backbeat are never touched; keyed sounds follow the song key. It uses empty channels (adds up to 2).
+
+## DROP A SAMPLE ON A LANE (owner 2026-12-02)
+Drag a sound from FL Studio's browser (or Finder) onto a lane (a tracker channel or a STUDIO VIEW track): the lane under the pointer lights up (`#laneHi`); on drop the file is saved in MY BANKS (bank "DROPPED SOUNDS", via `bs_bank_drop`) and, when `bs_banks` comes back with it, every note on that lane switches to it (`ldAssign`: i/s set, sm=1; muted notes and muted lanes stay muted; the beat keeps playing; an empty lane draws it next). The lane's own drum decides the new sound's type. A folder, or a drop anywhere that isn't a lane: MY BANKS as before. Drum page only. WAV, AIFF, FLAC, MP3, OGG.
