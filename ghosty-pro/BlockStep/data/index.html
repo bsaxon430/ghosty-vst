@@ -1135,6 +1135,9 @@ body.proview .sheet{right:8px}
 #proCv{display:block;width:100%;height:100%;touch-action:none;user-select:none;-webkit-user-select:none}
 #proName{position:absolute;z-index:6;height:24px;box-sizing:border-box;font:700 12.5px -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;letter-spacing:.02em;text-transform:uppercase;background:#0e0f13;color:#fff;border:1px solid #7c5cff;border-radius:4px;padding:0 6px;outline:none;box-shadow:0 0 0 3px rgba(124,92,255,.28)}
 #viewBtn{flex:none;white-space:nowrap}
+#laneHi{position:fixed;z-index:98;pointer-events:none;box-sizing:border-box;border:2px solid #00ff88;border-radius:6px;background:rgba(0,255,136,.16);box-shadow:0 0 22px rgba(0,255,136,.55),inset 0 0 18px rgba(0,255,136,.25);color:#eafff4;font:700 12px/1 -apple-system,BlinkMacSystemFont,sans-serif;letter-spacing:.06em;padding:6px 8px;text-shadow:0 1px 3px #000;overflow:hidden;white-space:nowrap}
+body.ubdrag.lanedrag::after{content:'DROP ON THIS LANE: IT PLAYS THIS SOUND (ALSO SAVED IN MY BANKS)'}
+body.ubdrag.lanedrag #bankPanel{outline:none}
 .crzgen{display:flex;gap:6px;align-items:stretch}
 .crzgen>.engGo{flex:1;width:auto!important;min-width:0}
 .crzgen>.crzbtn{flex:none;white-space:nowrap;padding:0 10px;font-size:11px;letter-spacing:.06em}
@@ -8496,6 +8499,78 @@ function crzBtn() { const b = document.createElement('button'); b.type = 'button
 { const g = $('genBtn'); if (g) { const w = document.createElement('div'); w.className = 'crzgen'; g.parentNode.insertBefore(w, g); w.appendChild(g); w.appendChild(crzBtn()); }
   const rt = renderTrk; renderTrk = function () { rt(); const B = $('trkBody'), a = B && B.querySelector('.apxrow'); if (a && !a.querySelector('.crzbtn')) a.appendChild(crzBtn()); crzUpd(); };
   crzUpd(); }
+
+/* ================= DROP A SAMPLE ON A LANE (owner 2026-12-02): drag a sound from FL Studio's browser (or Finder) onto a lane, a tracker
+   channel or a STUDIO VIEW track, and that lane plays it right away: every note on the lane switches to it (muted notes and muted lanes stay
+   muted), the beat keeps playing, an empty lane draws it next. The lane under the pointer lights up while you drag. The sample is also saved
+   in MY BANKS (bank "DROPPED SOUNDS") so you can find it again. Dropping anywhere that isn't a lane is unchanged (it goes to MY BANKS).
+   WAV, AIFF, FLAC, MP3, OGG. ================= */
+var LD = {pend: [], hi: null, c: -1};
+const LD_BANK = 'DROPPED SOUNDS';
+function ldLaneAt(cx, cy) {
+  if (pst().page !== 'drums' || pst().mode) return -1;        // the drum lanes only (piano / acid pages: as before)
+  const el = document.elementFromPoint(cx, cy);
+  if (PROV && PRO && el === PRO.cv) { const o = proHit(cx, cy); return (o.zone === 'grid' || o.zone === 'head') && o.cIn ? o.c : -1; }
+  if (!PROV && el === tk) { const rc = tk.getBoundingClientRect(), x = cx - rc.left; if (x < GUT) return -1;
+    const c = Math.floor((x - GUT + scroller.scrollLeft) / colW); return c >= 0 && c < P().ch ? c : -1; }
+  return -1;
+}
+function ldShow(c) {
+  if (!LD.hi) { const d = document.createElement('div'); d.id = 'laneHi'; d.setAttribute('aria-hidden', 'true'); document.body.appendChild(d); LD.hi = d; }
+  const d = LD.hi; if (c < 0) { d.hidden = true; LD.c = -1; document.body.classList.remove('lanedrag'); return; }
+  let R;
+  if (PROV && PRO) { const rc = PRO.cv.getBoundingClientRect(), y = rc.top + proY(c), h = proTH(); R = {x: rc.left, y: Math.max(rc.top + PRO_RH, y), w: rc.width, h: Math.min(y + h, rc.top + proBot()) - Math.max(rc.top + PRO_RH, y)}; }
+  else { const rc = tk.getBoundingClientRect(), x = rc.left + GUT + c * colW - scroller.scrollLeft; R = {x: Math.max(rc.left + GUT, x), y: rc.top, w: Math.min(x + colW, rc.right) - Math.max(rc.left + GUT, x), h: rc.height}; }
+  Object.assign(d.style, {left: R.x + 'px', top: R.y + 'px', width: Math.max(0, R.w) + 'px', height: Math.max(0, R.h) + 'px'});
+  d.textContent = `▼ ${proName(c)}`; d.hidden = false; LD.c = c; document.body.classList.add('lanedrag');
+}
+const ldFiles = dt => [...(dt.files || [])];
+const ldHasDir = dt => { try { return [...(dt.items || [])].some(it => { const en = it.kind === 'file' && it.webkitGetAsEntry ? it.webkitGetAsEntry() : null; return !!(en && en.isDirectory); }); } catch { return false; } };
+const ldNm = file => String(file.name).replace(/\.[^.]+$/, '').replace(/_/g, ' ').trim().replace(/ {2,}/g, ' ').replace(/[\\/:*?"<>|\r\n\t]/g, '').trim().slice(0, 80) || 'SOUND';
+addEventListener('dragover', e => { if (!(e.dataTransfer && [...(e.dataTransfer.types || [])].includes('Files'))) return; ldShow(HOST ? ldLaneAt(e.clientX, e.clientY) : -1); }, true);
+addEventListener('dragleave', e => { if (!e.relatedTarget) ldShow(-1); }, true);
+addEventListener('dragend', () => ldShow(-1), true);
+addEventListener('drop', e => {
+  const dt = e.dataTransfer; if (!(dt && [...(dt.types || [])].includes('Files'))) return;
+  const c = HOST ? ldLaneAt(e.clientX, e.clientY) : -1; ldShow(-1); if (c < 0 || ldHasDir(dt)) return;   // not a lane (or a folder): MY BANKS as before
+  const files = ldFiles(dt).filter(f => UAUD.test(f.name));
+  const ents = files.length ? [] : [...(dt.items || [])].map(it => it.kind === 'file' && it.webkitGetAsEntry ? it.webkitGetAsEntry() : null).filter(en => en && en.isFile && UAUD.test(en.name));   // (read now: the drop's data is gone after the first await)
+  if (!files.length && !ents.length) return;
+  e.preventDefault(); e.stopImmediatePropagation(); document.body.classList.remove('ubdrag');
+  if (files.length) ldDrop(c, files);
+  else Promise.all(ents.map(en => new Promise(res => en.file(res, () => res(null))))).then(fs => { fs = fs.filter(Boolean); if (fs.length) ldDrop(c, fs); });
+}, true);
+async function ldDrop(c, files) {
+  const file = files[0];
+  if (file.size > 40 * 1024 * 1024) { toast('That sound is over 40 MB'); return; }
+  const b = UB.banks.find(x => x.name === LD_BANK), have = new Set(b ? b.s.map(u => UB.snd[u] && UB.snd[u].n) : []);
+  const ext = (String(file.name).match(/\.[^.]+$/) || [''])[0]; let nm = ldNm(file), k = 2; const base = nm;
+  while (have.has(nm)) nm = `${base} ${k++}`;                    // a different sample with the same name (Kick 01…) gets its own entry
+  const gid = 'lane' + Date.now();
+  LD.pend.push({c, nm, pat: cur, t0: Date.now()}); flTag(`${proName(c)} ← ${nm}`, 1500);
+  try { hostSend('bs_bank_drop', {gid, folder: LD_BANK, into: '', name: nm + ext, b64: await ub64(file)});
+    for (const f of files.slice(1)) if (f.size <= 40 * 1024 * 1024) hostSend('bs_bank_drop', {gid, folder: LD_BANK, into: '', name: f.name, b64: await ub64(f)}); }
+  catch { LD.pend = LD.pend.filter(x => x.nm !== nm); toast('Couldn\'t read that file'); }
+  setTimeout(() => { if (LD.pend.some(x => x.nm === nm)) { LD.pend = LD.pend.filter(x => x.nm !== nm); toast(`Couldn't add ${nm} (WAV, AIFF, FLAC, MP3, OGG)`); } }, 15000);
+}
+function ldAssign(c, u, pat) {
+  const so = UB.snd[u]; if (!so) return false;
+  const p = pats[pat] || P(); if (c >= p.ch) return false;
+  let cat = UTYPES.includes(so.c) ? so.c : 'perc';
+  const d = proDom(c), lc = d && INST[d.i] && INST[d.i].kit;     // the lane's own drum decides the type (a sound dropped on KICK is a kick)
+  if (lc && UTYPES.includes(lc) && lc !== cat && !so.lp) { so.c = lc; cat = lc; hostSend('bs_snd_type', {u, c: lc}); ubApply({banks: UB.banks, snd: UB.snd}); }
+  const i = INST.findIndex(x => x.kit === cat && x.type !== 'synth'), s = UBASE + u; if (i < 0 || !(KITMAN[cat] || [])[s]) return false;
+  pushUndo(); let n = 0;
+  p.rows.forEach(r => { const ce = r[c]; if (!ce || ce.i === PIANO_I || (typeof SYN_I !== 'undefined' && ce.i === SYN_I)) return; ce.i = i; ce.s = s; ce.sm = 1; n++; });   // muted notes keep m
+  TRV[c] = {i, s}; touched(); save(); hostSend('bs_bank_warm', {u: [u]});
+  chLit[c] = {t: performance.now(), i}; if (!$('sndPanel').classList.contains('off')) renderSounds();
+  toast(`${proName(c)} → ${so.n}${n ? ` · ${n} note${n === 1 ? '' : 's'}` : ' · new notes on this lane'} · saved in MY BANKS › ${LD_BANK}`);
+  return true;
+}
+if (HOST) HOSTB.addEventListener('bs_banks', () => {
+  if (!LD.pend.length) return; const b = UB.banks.find(x => x.name === LD_BANK); if (!b) return;
+  LD.pend = LD.pend.filter(q => { const u = [...b.s].reverse().find(x => UB.snd[x] && UB.snd[x].n === q.nm); if (u == null) return true; ldAssign(q.c, u, q.pat); return false; });
+});
 
 </script>
 
